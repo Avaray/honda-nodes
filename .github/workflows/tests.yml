@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest Pillow numpy jq image-metadata-editor-py
+
+      # ComfyUI provides torch in production; CI installs the CPU wheel
+      # explicitly instead of the default CUDA-bundled PyPI wheel.
+      - name: Install torch (CPU)
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      # Explicit `tests` arg: pytest.ini lives in tests/ (see comment there)
+      # so that rootdir is tests/ and pytest does not import the pack's
+      # top-level __init__.py as a package module.
+      - name: Run tests
+        run: python -m pytest tests -q
