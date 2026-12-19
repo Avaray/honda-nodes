@@ -11,17 +11,64 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: Publish to registry
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out code
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
+      - name: Check tag matches pyproject version
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+          tag = os.environ["TAG"].lstrip("v")
+          text = open("pyproject.toml").read()
+          m = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
+          version = m.group(1) if m else ""
+          if tag != version:
+              sys.exit(f"Tag v{tag} does not match pyproject version '{version}'")
+          print(f"Version OK: {version}")
+          EOF
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest Pillow numpy jq image-metadata-editor-py rapidfuzz
+
+      # ComfyUI provides torch in production; CI installs the CPU wheel
+      # explicitly instead of the default CUDA-bundled PyPI wheel.
+      - name: Install torch (CPU)
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      # Never publish untested code: this step fails the job (and blocks
+      # the publish step below) when the suite is red.
+      - name: Run tests
+        run: python -m pytest tests -q
+
       - name: Publish Custom Node
-        uses: Comfy-Org/publish-node-action@main
+        # Pinned to a full commit SHA (main @ d2366e7, 2026-12-19) instead of
+        # the moving @main branch, so publishing stays reproducible.
+        uses: Comfy-Org/publish-node-action@d2366e7abb6ab16f3bb03e3520ae25c8cf749bc9
         with:
           personal_access_token: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
