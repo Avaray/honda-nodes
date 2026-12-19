@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **New nodes — Metadata**: Wipe Metadata, Copy Metadata, Metadata Diff, Extract/Embed ComfyUI Workflow.
+- **New nodes — Automation**: Watch Folder (cache-busted by folder signature), Apply Metadata to Folder (batch write with JSON report), Rename by Metadata (filename templates from metadata placeholders), HTTP Request (GET/POST returning body + status).
+- **New node — Array Sort**: alphabetical, numeric, and natural sorting.
+- **Fuzzy matching**: Text Match and Array Includes gain a rapidfuzz-backed fuzzy mode with a configurable threshold (new `rapidfuzz` dependency).
+- **Node extensions**: Write Metadata can wipe selected keys before writing; Extract Metadata also outputs `ime` file info; Load Image also outputs Width/Height; JSON Get Value accepts a default value; List Files can output a JSON array; Print to Console can append to a log file; Download Files accepts an optional per-item SHA-256 verified after download.
+- **Tests & CI**: pytest suite (stubbed ComfyUI, no running server needed) plus a GitHub Actions workflow running it on push/PR.
+
 ### Changed
 - **Metadata backend — Python module instead of CLI binary**: Extract/Write Metadata, Load Image, and Save Image now use the `ime` Python module (`image-metadata-editor-py` on PyPI, imported as `ime`) instead of shelling out to the `ime` executable. The pip dependency changed accordingly (`image-metadata-editor` → `image-metadata-editor-py>=2.3.2`); no binary discovery is needed anymore.
 

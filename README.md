@@ -8,12 +8,13 @@ At its core, this project is built around the integrated [IME](https://github.co
 
 ## ✨ Features
 
-- **Metadata (Core)**: Extract, write, and convert image metadata securely without touching image pixels. Native integration with the fast `ime` backend.
+- **Metadata (Core)**: Extract, write, wipe, copy, and convert image metadata securely without touching image pixels. Native integration with the fast `ime` backend. Includes Metadata Diff and ComfyUI workflow embed/extract.
 - **Image**: Custom Image Load and Save nodes with built-in metadata support and watermarking capabilities.
 - **JSON**: Powerful JSON parsing and manipulation to handle complex metadata structures (Get/Set/Delete keys, Merge objects, Validate, Preview).
-- **Text**: Advanced text manipulation for formatting prompts and tags (Concatenate, Replace, Split, Switch, Case Switch, Regex Match, Preview).
-- **File System**: Native file and directory operations for managing batches (List Files, Move, Rename, Delete, Read, Path Normalization).
-- **Tools**: Bulk file downloading directly from the node graph.
+- **Text**: Advanced text manipulation for formatting prompts and tags (Concatenate, Replace, Split, Switch, Case Switch, Regex/Fuzzy Match, Preview).
+- **Array**: Sorting and filtering newline-separated collections (Sort, Slice, Filter, For Each, Includes...).
+- **File System**: Native file and directory operations for managing batches (List Files, Move, Rename, Delete, Read, Path Normalization, Watch Folder, batch metadata apply, rename by metadata template).
+- **Tools**: Bulk file downloading (with optional SHA-256 verification) and HTTP requests directly from the node graph.
 - **Logic**: Control flow and automation logic nodes (TODO: coming soon!).
 
 ## 📦 Installation
