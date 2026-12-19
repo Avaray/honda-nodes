@@ -181,187 +181,211 @@ function attachResizeToNode(node, container, domWidget, minH = 80) {
     return { getMinHeight: () => minH };
 }
 
+
+function ensureHondaStyle() {
+    if (!document.getElementById("honda-nodes-style")) {
+        const style = document.createElement("style");
+        style.id = "honda-nodes-style";
+        style.textContent = HONDA_STYLE;
+        document.head.appendChild(style);
+    }
+}
+
+/**
+ * Subscribe to `executed` events for one node; handler(output) runs only for
+ * that node, and the listener is detached when the node is removed.
+ */
+function addExecutedListener(node, handler) {
+    const onExecuted = (e) => {
+        const detail = e.detail;
+        if (detail && detail.node == node.id) handler(detail.output);
+    };
+    api.addEventListener("executed", onExecuted);
+    const _origOnRemoved = node.onRemoved;
+    node.onRemoved = function () {
+        api.removeEventListener("executed", onExecuted);
+        if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
+    };
+}
+
+/**
+ * DOM upload+preview widget shared by Load Image and Watermark Load.
+ * Hides the raw image_file string widget (kept for serialisation) and
+ * uploads dropped/picked images to ComfyUI's /upload/image endpoint.
+ */
+function setupImageUpload(node, { widgetName, placeholderText }) {
+    // Hide the raw image_file string widget — keep it for serialisation
+    const fileWidget = node.widgets?.find(w => w.name === "image_file");
+    if (fileWidget) {
+        fileWidget.hidden = true;
+        fileWidget.computeSize = () => [0, -4];
+    }
+
+    // ── Build DOM ────────────────────────────────────────────────────────
+    const container = document.createElement("div");
+    container.className = "honda-upload-widget";
+    container.style.height = "120px"; // initial — overwritten by onResize
+
+    const dropzone = document.createElement("div");
+    dropzone.className = "honda-dropzone";
+    dropzone.textContent = placeholderText;
+
+    const previewWrap = document.createElement("div");
+    previewWrap.className = "honda-preview-wrap";
+
+    const imgContainer = document.createElement("div");
+    imgContainer.className = "honda-img-container";
+
+    const previewImg = document.createElement("img");
+    previewImg.alt = "";
+
+    imgContainer.appendChild(previewImg);
+
+    const overlay = document.createElement("div");
+    overlay.className = "honda-overlay";
+
+    const filenameEl = document.createElement("div");
+    filenameEl.className = "honda-filename";
+
+    const clearBtn = document.createElement("button");
+    clearBtn.className = "honda-clear-btn";
+    clearBtn.textContent = "Clear";
+    clearBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (fileWidget) fileWidget.value = "";
+        showState("");
+    });
+
+    previewWrap.appendChild(imgContainer);
+    previewWrap.appendChild(overlay);
+    previewWrap.appendChild(filenameEl);
+    previewWrap.appendChild(clearBtn);
+
+    container.appendChild(dropzone);
+    container.appendChild(previewWrap);
+
+    // ── State helpers ────────────────────────────────────────────────────
+    const showState = (filename) => {
+        if (filename) {
+            dropzone.style.display = "none";
+            previewWrap.classList.add("visible");
+            filenameEl.textContent = filename;
+            previewImg.src = api.apiURL(
+                `/view?filename=${encodeURIComponent(filename)}&type=input&t=${Date.now()}`
+            );
+        } else {
+            dropzone.style.display = "";
+            previewWrap.classList.remove("visible");
+            previewImg.src = "";
+            filenameEl.textContent = "";
+        }
+        app.graph.setDirtyCanvas(true, true);
+    };
+
+    const openFilePicker = () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.onchange = (e) => {
+            const f = e.target.files[0];
+            if (f) doUpload(f);
+        };
+        input.click();
+    };
+
+    const doUpload = async (file) => {
+        const body = new FormData();
+        body.append("image", file);
+        body.append("type", "input");
+        try {
+            const resp = await api.fetchApi("/upload/image", { method: "POST", body });
+            const data = await resp.json();
+            if (data.name) {
+                if (fileWidget) fileWidget.value = data.name;
+                showState(data.name);
+            }
+        } catch (e) {
+            console.error("[Honda Nodes] Upload failed", e);
+        }
+    };
+
+    // ── Events: dropzone ─────────────────────────────────────────────────
+    dropzone.addEventListener("click", openFilePicker);
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+    dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("drag-over");
+        const f = e.dataTransfer?.files[0];
+        if (f?.type.startsWith("image/")) doUpload(f);
+    });
+
+    // ── Events: preview wrap ─────────────────────────────────────────────
+    previewWrap.addEventListener("click", openFilePicker);
+    previewWrap.addEventListener("dragover", (e) => { e.preventDefault(); previewWrap.classList.add("drag-over"); });
+    previewWrap.addEventListener("dragleave", () => previewWrap.classList.remove("drag-over"));
+    previewWrap.addEventListener("drop", (e) => {
+        e.preventDefault();
+        previewWrap.classList.remove("drag-over");
+        const f = e.dataTransfer?.files[0];
+        if (f?.type.startsWith("image/")) doUpload(f);
+    });
+
+    // ── Canvas-level drop ────────────────────────────────────────────────
+    node.onDropFile = function(file) {
+        if (file?.type.startsWith("image/")) { doUpload(file); return true; }
+        return false;
+    };
+
+    // ── Register DOM widget ──────────────────────────────────────────────
+    const domWidget = node.addDOMWidget(widgetName, "div", container, {
+        getValue: () => fileWidget?.value ?? "",
+        setValue: (v) => { if (fileWidget) fileWidget.value = v; showState(v); },
+        getMinHeight: () => resizer.getMinHeight(),
+        hideOnZoom: false,
+    });
+
+    const resizer = attachResizeToNode(node, container, domWidget, 80);
+
+    node._hondaShowState = showState;
+
+    addExecutedListener(node, (output) => {
+        if (output?.honda_preview?.[0]?.filename && node._hondaShowState) {
+            node._hondaShowState(output.honda_preview[0].filename);
+        }
+    });
+}
+
+function registerImageUploadNode(nodeType, options) {
+    const onNodeCreated = nodeType.prototype.onNodeCreated;
+    nodeType.prototype.onNodeCreated = function () {
+        if (onNodeCreated) onNodeCreated.apply(this, arguments);
+        setupImageUpload(this, options);
+    };
+
+    const onConfigure = nodeType.prototype.onConfigure;
+    nodeType.prototype.onConfigure = function(info) {
+        if (onConfigure) onConfigure.apply(this, arguments);
+        const fileWidget = this.widgets?.find(w => w.name === "image_file");
+        if (fileWidget?.value && this._hondaShowState) {
+            requestAnimationFrame(() => this._hondaShowState(fileWidget.value));
+        }
+    };
+}
+
 app.registerExtension({
     name: "HondaNodes.UI",
 
     async beforeRegisterNodeDef(nodeType, nodeData) {
+        ensureHondaStyle();
+
 
         // ── Load Image ────────────────────────────────────────────────────────
         if (nodeData.name === "Honda_LoadImage") {
-
-            if (!document.getElementById("honda-nodes-style")) {
-                const style = document.createElement("style");
-                style.id = "honda-nodes-style";
-                style.textContent = HONDA_STYLE;
-                document.head.appendChild(style);
-            }
-
-            const onNodeCreated = nodeType.prototype.onNodeCreated;
-            nodeType.prototype.onNodeCreated = function () {
-                if (onNodeCreated) onNodeCreated.apply(this, arguments);
-
-                const node = this;
-
-                // Hide the raw image_file string widget — keep it for serialisation
-                const fileWidget = node.widgets?.find(w => w.name === "image_file");
-                if (fileWidget) {
-                    fileWidget.hidden = true;
-                    fileWidget.computeSize = () => [0, -4];
-                }
-
-                // ── Build DOM ────────────────────────────────────────────────
-                const container = document.createElement("div");
-                container.className = "honda-upload-widget";
-                container.style.height = "120px"; // initial — overwritten by onResize
-
-                const dropzone = document.createElement("div");
-                dropzone.className = "honda-dropzone";
-                dropzone.textContent = "📂 Click or Drop Image Here";
-
-                const previewWrap = document.createElement("div");
-                previewWrap.className = "honda-preview-wrap";
-
-                const imgContainer = document.createElement("div");
-                imgContainer.className = "honda-img-container";
-
-                const previewImg = document.createElement("img");
-                previewImg.alt = "";
-
-                imgContainer.appendChild(previewImg);
-
-                const overlay = document.createElement("div");
-                overlay.className = "honda-overlay";
-
-                const filenameEl = document.createElement("div");
-                filenameEl.className = "honda-filename";
-
-                const clearBtn = document.createElement("button");
-                clearBtn.className = "honda-clear-btn";
-                clearBtn.textContent = "Clear";
-                clearBtn.addEventListener("click", (e) => {
-                    e.stopPropagation();
-                    if (fileWidget) fileWidget.value = "";
-                    showState("");
-                });
-
-                previewWrap.appendChild(imgContainer);
-                previewWrap.appendChild(overlay);
-                previewWrap.appendChild(filenameEl);
-                previewWrap.appendChild(clearBtn);
-
-                container.appendChild(dropzone);
-                container.appendChild(previewWrap);
-
-                // ── State helpers ────────────────────────────────────────────
-                const showState = (filename) => {
-                    if (filename) {
-                        dropzone.style.display = "none";
-                        previewWrap.classList.add("visible");
-                        filenameEl.textContent = filename;
-                        previewImg.src = api.apiURL(
-                            `/view?filename=${encodeURIComponent(filename)}&type=input&t=${Date.now()}`
-                        );
-                    } else {
-                        dropzone.style.display = "";
-                        previewWrap.classList.remove("visible");
-                        previewImg.src = "";
-                        filenameEl.textContent = "";
-                    }
-                    app.graph.setDirtyCanvas(true, true);
-                };
-
-                const openFilePicker = () => {
-                    const input = document.createElement("input");
-                    input.type = "file";
-                    input.accept = "image/*";
-                    input.onchange = (e) => {
-                        const f = e.target.files[0];
-                        if (f) doUpload(f);
-                    };
-                    input.click();
-                };
-
-                const doUpload = async (file) => {
-                    const body = new FormData();
-                    body.append("image", file);
-                    body.append("type", "input");
-                    try {
-                        const resp = await api.fetchApi("/upload/image", { method: "POST", body });
-                        const data = await resp.json();
-                        if (data.name) {
-                            if (fileWidget) fileWidget.value = data.name;
-                            showState(data.name);
-                        }
-                    } catch (e) {
-                        console.error("[Honda Nodes] Upload failed", e);
-                    }
-                };
-
-                // ── Events: dropzone ─────────────────────────────────────────
-                dropzone.addEventListener("click", openFilePicker);
-                dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
-                dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
-                dropzone.addEventListener("drop", (e) => {
-                    e.preventDefault();
-                    dropzone.classList.remove("drag-over");
-                    const f = e.dataTransfer?.files[0];
-                    if (f?.type.startsWith("image/")) doUpload(f);
-                });
-
-                // ── Events: preview wrap ─────────────────────────────────────
-                previewWrap.addEventListener("click", openFilePicker);
-                previewWrap.addEventListener("dragover", (e) => { e.preventDefault(); previewWrap.classList.add("drag-over"); });
-                previewWrap.addEventListener("dragleave", () => previewWrap.classList.remove("drag-over"));
-                previewWrap.addEventListener("drop", (e) => {
-                    e.preventDefault();
-                    previewWrap.classList.remove("drag-over");
-                    const f = e.dataTransfer?.files[0];
-                    if (f?.type.startsWith("image/")) doUpload(f);
-                });
-
-                // ── Canvas-level drop ────────────────────────────────────────
-                node.onDropFile = function(file) {
-                    if (file?.type.startsWith("image/")) { doUpload(file); return true; }
-                    return false;
-                };
-
-                // ── Register DOM widget ──────────────────────────────────────
-                const domWidget = node.addDOMWidget("honda_image_upload", "div", container, {
-                    getValue: () => fileWidget?.value ?? "",
-                    setValue: (v) => { if (fileWidget) fileWidget.value = v; showState(v); },
-                    getMinHeight: () => resizer.getMinHeight(),
-                    hideOnZoom: false,
-                });
-
-                const resizer = attachResizeToNode(node, container, domWidget, 80);
-
-                node._hondaShowState = showState;
-
-                const onExecuted = (e) => {
-                    const detail = e.detail;
-                    if (detail && detail.node == node.id) {
-                        const output = detail.output;
-                        if (output?.honda_preview?.[0]?.filename && node._hondaShowState) {
-                            node._hondaShowState(output.honda_preview[0].filename);
-                        }
-                    }
-                };
-                api.addEventListener("executed", onExecuted);
-                const _origOnRemoved = node.onRemoved;
-                node.onRemoved = function () {
-                    api.removeEventListener("executed", onExecuted);
-                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
-                };
-            };
-
-            const onConfigure = nodeType.prototype.onConfigure;
-            nodeType.prototype.onConfigure = function(info) {
-                if (onConfigure) onConfigure.apply(this, arguments);
-                const fileWidget = this.widgets?.find(w => w.name === "image_file");
-                if (fileWidget?.value && this._hondaShowState) {
-                    requestAnimationFrame(() => this._hondaShowState(fileWidget.value));
-                }
-            };
+            registerImageUploadNode(nodeType, {
+                widgetName: "honda_image_upload",
+                placeholderText: "📂 Click or Drop Image Here",
+            });
         }
 
         // ── Preview Image ─────────────────────────────────────────────────────
@@ -403,199 +427,28 @@ app.registerExtension({
 
                 const resizer = attachResizeToNode(node, container, domWidget, 80);
 
-                const onExecuted = (e) => {
-                    const detail = e.detail;
-                    if (detail && detail.node == node.id) {
-                        const files = detail.output?.honda_preview_image;
-                        if (files?.length > 0) {
-                            const first = files[0];
-                            previewImg.src = api.apiURL(`/view?filename=${encodeURIComponent(first.filename)}&type=${first.type}&t=${Date.now()}`);
-                            dropzone.style.display = "none";
-                            previewWrap.classList.add("visible");
-                        } else {
-                            dropzone.style.display = "";
-                            previewWrap.classList.remove("visible");
-                            previewImg.src = "";
-                        }
+                addExecutedListener(node, (output) => {
+                    const files = output?.honda_preview_image;
+                    if (files?.length > 0) {
+                        const first = files[0];
+                        previewImg.src = api.apiURL(`/view?filename=${encodeURIComponent(first.filename)}&type=${first.type}&t=${Date.now()}`);
+                        dropzone.style.display = "none";
+                        previewWrap.classList.add("visible");
+                    } else {
+                        dropzone.style.display = "";
+                        previewWrap.classList.remove("visible");
+                        previewImg.src = "";
                     }
-                };
-                api.addEventListener("executed", onExecuted);
-                const _origOnRemoved = node.onRemoved;
-                node.onRemoved = function () {
-                    api.removeEventListener("executed", onExecuted);
-                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
-                };
+                });
             };
         }
 
         // ── Watermark Load ────────────────────────────────────────────────────
         if (nodeData.name === "Honda_WatermarkLoad") {
-            const onNodeCreated = nodeType.prototype.onNodeCreated;
-            nodeType.prototype.onNodeCreated = function () {
-                if (onNodeCreated) onNodeCreated.apply(this, arguments);
-
-                const node = this;
-
-                // Hide the raw image_file string widget — keep it for serialisation
-                const fileWidget = node.widgets?.find(w => w.name === "image_file");
-                if (fileWidget) {
-                    fileWidget.hidden = true;
-                    fileWidget.computeSize = () => [0, -4];
-                }
-
-                // ── Build DOM ────────────────────────────────────────────────
-                const container = document.createElement("div");
-                container.className = "honda-upload-widget";
-                container.style.height = "120px";
-
-                const dropzone = document.createElement("div");
-                dropzone.className = "honda-dropzone";
-                dropzone.textContent = "📂 Click or Drop Watermark Here";
-
-                const previewWrap = document.createElement("div");
-                previewWrap.className = "honda-preview-wrap";
-
-                const imgContainer = document.createElement("div");
-                imgContainer.className = "honda-img-container";
-
-                const previewImg = document.createElement("img");
-                previewImg.alt = "";
-
-                imgContainer.appendChild(previewImg);
-
-                const overlay = document.createElement("div");
-                overlay.className = "honda-overlay";
-
-                const filenameEl = document.createElement("div");
-                filenameEl.className = "honda-filename";
-
-                const clearBtn = document.createElement("button");
-                clearBtn.className = "honda-clear-btn";
-                clearBtn.textContent = "Clear";
-                clearBtn.addEventListener("click", (e) => {
-                    e.stopPropagation();
-                    if (fileWidget) fileWidget.value = "";
-                    showState("");
-                });
-
-                previewWrap.appendChild(imgContainer);
-                previewWrap.appendChild(overlay);
-                previewWrap.appendChild(filenameEl);
-                previewWrap.appendChild(clearBtn);
-
-                container.appendChild(dropzone);
-                container.appendChild(previewWrap);
-
-                // ── State helpers ────────────────────────────────────────────
-                const showState = (filename) => {
-                    if (filename) {
-                        dropzone.style.display = "none";
-                        previewWrap.classList.add("visible");
-                        filenameEl.textContent = filename;
-                        previewImg.src = api.apiURL(
-                            `/view?filename=${encodeURIComponent(filename)}&type=input&t=${Date.now()}`
-                        );
-                    } else {
-                        dropzone.style.display = "";
-                        previewWrap.classList.remove("visible");
-                        previewImg.src = "";
-                        filenameEl.textContent = "";
-                    }
-                    app.graph.setDirtyCanvas(true, true);
-                };
-
-                const openFilePicker = () => {
-                    const input = document.createElement("input");
-                    input.type = "file";
-                    input.accept = "image/*";
-                    input.onchange = (e) => {
-                        const f = e.target.files[0];
-                        if (f) doUpload(f);
-                    };
-                    input.click();
-                };
-
-                const doUpload = async (file) => {
-                    const body = new FormData();
-                    body.append("image", file);
-                    body.append("type", "input");
-                    try {
-                        const resp = await api.fetchApi("/upload/image", { method: "POST", body });
-                        const data = await resp.json();
-                        if (data.name) {
-                            if (fileWidget) fileWidget.value = data.name;
-                            showState(data.name);
-                        }
-                    } catch (e) {
-                        console.error("[Honda Nodes] Upload failed", e);
-                    }
-                };
-
-                // ── Events: dropzone ─────────────────────────────────────────
-                dropzone.addEventListener("click", openFilePicker);
-                dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
-                dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
-                dropzone.addEventListener("drop", (e) => {
-                    e.preventDefault();
-                    dropzone.classList.remove("drag-over");
-                    const f = e.dataTransfer?.files[0];
-                    if (f?.type.startsWith("image/")) doUpload(f);
-                });
-
-                // ── Events: preview wrap ─────────────────────────────────────
-                previewWrap.addEventListener("click", openFilePicker);
-                previewWrap.addEventListener("dragover", (e) => { e.preventDefault(); previewWrap.classList.add("drag-over"); });
-                previewWrap.addEventListener("dragleave", () => previewWrap.classList.remove("drag-over"));
-                previewWrap.addEventListener("drop", (e) => {
-                    e.preventDefault();
-                    previewWrap.classList.remove("drag-over");
-                    const f = e.dataTransfer?.files[0];
-                    if (f?.type.startsWith("image/")) doUpload(f);
-                });
-
-                // ── Canvas-level drop ────────────────────────────────────────
-                node.onDropFile = function(file) {
-                    if (file?.type.startsWith("image/")) { doUpload(file); return true; }
-                    return false;
-                };
-
-                // ── Register DOM widget ──────────────────────────────────────
-                const domWidget = node.addDOMWidget("honda_watermark_upload", "div", container, {
-                    getValue: () => fileWidget?.value ?? "",
-                    setValue: (v) => { if (fileWidget) fileWidget.value = v; showState(v); },
-                    getMinHeight: () => resizer.getMinHeight(),
-                    hideOnZoom: false,
-                });
-
-                const resizer = attachResizeToNode(node, container, domWidget, 80);
-
-                node._hondaShowState = showState;
-
-                const onExecuted = (e) => {
-                    const detail = e.detail;
-                    if (detail && detail.node == node.id) {
-                        const output = detail.output;
-                        if (output?.honda_preview?.[0]?.filename && node._hondaShowState) {
-                            node._hondaShowState(output.honda_preview[0].filename);
-                        }
-                    }
-                };
-                api.addEventListener("executed", onExecuted);
-                const _origOnRemoved = node.onRemoved;
-                node.onRemoved = function () {
-                    api.removeEventListener("executed", onExecuted);
-                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
-                };
-            };
-
-            const onConfigure = nodeType.prototype.onConfigure;
-            nodeType.prototype.onConfigure = function(info) {
-                if (onConfigure) onConfigure.apply(this, arguments);
-                const fileWidget = this.widgets?.find(w => w.name === "image_file");
-                if (fileWidget?.value && this._hondaShowState) {
-                    requestAnimationFrame(() => this._hondaShowState(fileWidget.value));
-                }
-            };
+            registerImageUploadNode(nodeType, {
+                widgetName: "honda_watermark_upload",
+                placeholderText: "📂 Click or Drop Watermark Here",
+            });
         }
 
         // ── Save Image ────────────────────────────────────────────────────────
@@ -670,21 +523,11 @@ app.registerExtension({
                     });
                 };
 
-                const onExecuted = (e) => {
-                    const detail = e.detail;
-                    if (detail && detail.node == node.id) {
-                        const output = detail.output;
-                        if (output?.honda_save_preview && node._hondaUpdateSavePreview) {
-                            node._hondaUpdateSavePreview(output.honda_save_preview);
-                        }
+                addExecutedListener(node, (output) => {
+                    if (output?.honda_save_preview && node._hondaUpdateSavePreview) {
+                        node._hondaUpdateSavePreview(output.honda_save_preview);
                     }
-                };
-                api.addEventListener("executed", onExecuted);
-                const _origOnRemoved = node.onRemoved;
-                node.onRemoved = function () {
-                    api.removeEventListener("executed", onExecuted);
-                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
-                };
+                });
             };
         }
     }
