@@ -259,7 +259,7 @@ app.registerExtension({
                             item.progress = 0;
                             updateUI();
                             try {
-                                const payload = { url: item.url, directory: item.dir, ...getTokens() };
+                                const payload = { url: item.url, directory: item.dir, sha256: item.sha256 || "", ...getTokens() };
                                 await api.fetchApi("/honda/tools/download", {
                                     method: "POST",
                                     body: JSON.stringify(payload)
@@ -579,9 +579,23 @@ app.registerExtension({
                             topRow.appendChild(dirInput);
                             topRow.appendChild(btnGroup);
 
+                            const shaInput = document.createElement("input");
+                            shaInput.className = "honda-download-input";
+                            shaInput.placeholder = "SHA-256 (optional)";
+                            shaInput.value = item.sha256 || "";
+                            shaInput.onchange = (e) => {
+                                item.sha256 = e.target.value.trim();
+                                saveConfig();
+                            };
+                            if (item.status === "checksum_mismatch") {
+                                shaInput.style.borderColor = "#ff5555";
+                                shaInput.title = "SHA-256 mismatch: downloaded file does not match the expected checksum.";
+                            }
+
                             // URL on bottom line
                             inputsRow.appendChild(topRow);
                             inputsRow.appendChild(urlInput);
+                            inputsRow.appendChild(shaInput);
                             
                             const progressContainer = document.createElement("div");
                             progressContainer.className = "honda-download-progress-bar";
@@ -589,7 +603,7 @@ app.registerExtension({
                             progressFill.className = "honda-download-progress-fill";
                             progressFill.style.width = (item.progress || 0) + "%";
                             
-                            if (item.status === "error") {
+                            if (item.status === "error" || item.status === "checksum_mismatch") {
                                 progressFill.style.background = "red";
                                 progressFill.style.width = "100%";
                             } else if (item.status === "done") {
@@ -663,7 +677,7 @@ app.registerExtension({
                             item.progress = 0;
                             updateUI();
                             try {
-                                const payload = { url: item.url, directory: item.dir, ...getTokens() };
+                                const payload = { url: item.url, directory: item.dir, sha256: item.sha256 || "", ...getTokens() };
                                 await api.fetchApi("/honda/tools/download", {
                                     method: "POST",
                                     body: JSON.stringify(payload)
@@ -695,7 +709,7 @@ app.registerExtension({
                             item.remoteFilename = data.filename;
                             saveConfig();
                         }
-                        if (data.status === "error") {
+                        if (data.status === "error" || data.status === "checksum_mismatch") {
                             console.error("[Honda Download]", data.error);
                         }
                         // Throttled: prevents rapid DOM teardown from making buttons unclickable

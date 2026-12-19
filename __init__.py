@@ -57,6 +57,7 @@ from .nodes.fs.rename_by_metadata import HondaRenameByMetadata
 # Tools nodes
 from .nodes.tools.download_files import HondaDownloadFiles
 from .nodes.tools.print_to_console import HondaPrintToConsole
+from .nodes.tools.http_request import HondaHttpRequest
 
 # Array nodes
 from .nodes.array.array_from_text import HondaArrayFromText
@@ -117,6 +118,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaRenameByMetadata,
             HondaDownloadFiles,
             HondaPrintToConsole,
+            HondaHttpRequest,
             HondaArrayFromText,
             HondaArrayToText,
             HondaArrayGetItem,

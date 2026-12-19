@@ -149,3 +149,107 @@ def test_print_to_console_log_file_not_written_when_disabled(capsys, tmp_path):
     log = tmp_path / "honda.log"
     cls.execute("hello", "", False, str(log))
     assert not log.exists()
+
+
+# --------------------------------------------------------------------------
+# Honda_HttpRequest (local stub server)
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def local_http():
+    import json as _json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _reply(self, code, body):
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/ok":
+                self._reply(200, b'{"hello":"world"}')
+            elif self.path == "/notfound":
+                self._reply(404, b"missing")
+            else:
+                self._reply(200, b"")
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0))
+            data = self.rfile.read(n)
+            body = _json.dumps({
+                "method": "POST",
+                "body": data.decode("utf-8"),
+                "content_type": self.headers.get("Content-Type"),
+            }).encode()
+            self._reply(200, body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield f"http://127.0.0.1:{port}"
+    srv.shutdown()
+
+
+def test_http_request_get(honda, unbox, local_http):
+    cls = mod("nodes.tools.http_request").HondaHttpRequest
+    body, status = unbox(cls.execute(f"{local_http}/ok", "GET"))
+    assert status == 200
+    assert body == '{"hello":"world"}'
+
+
+def test_http_request_post_echo(honda, unbox, local_http):
+    import json as _json
+
+    cls = mod("nodes.tools.http_request").HondaHttpRequest
+    body, status = unbox(cls.execute(f"{local_http}/echo", "POST", '{"a":1}', "application/json", 10))
+    assert status == 200
+    echoed = _json.loads(body)
+    assert echoed == {"method": "POST", "body": '{"a":1}', "content_type": "application/json"}
+
+
+def test_http_request_error_status_is_data(honda, unbox, local_http):
+    cls = mod("nodes.tools.http_request").HondaHttpRequest
+    body, status = unbox(cls.execute(f"{local_http}/notfound", "GET"))
+    assert status == 404
+    assert body == "missing"
+
+
+def test_http_request_validation_and_transport_errors(honda, unbox):
+    import socket
+
+    cls = mod("nodes.tools.http_request").HondaHttpRequest
+    with pytest.raises(ValueError):
+        cls.execute("")
+    # grab a free port then close it -> connection refused
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    with pytest.raises(RuntimeError):
+        cls.execute(f"http://127.0.0.1:{port}/", "GET", "", "application/json", 5)
+
+
+# --------------------------------------------------------------------------
+# download checksum helper
+# --------------------------------------------------------------------------
+
+
+def test_verify_sha256(tmp_path):
+    import hashlib
+
+    f = tmp_path / "data.bin"
+    content = b"payload-bytes"
+    f.write_bytes(content)
+    good = hashlib.sha256(content).hexdigest()
+    assert dl._verify_sha256(str(f), good) is True
+    assert dl._verify_sha256(str(f), good.upper()) is True
+    assert dl._verify_sha256(str(f), "0" * 64) is False
+    assert dl._verify_sha256(str(f), "") is True  # no check requested
+    assert dl._verify_sha256(str(tmp_path / "missing.bin"), good) is False

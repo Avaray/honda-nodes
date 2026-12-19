@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 import json
@@ -26,6 +27,21 @@ def _safe_filename(name: str) -> str:
     if safe in ("", ".", ".."):
         return "downloaded_file"
     return safe
+
+
+def _verify_sha256(path: str, expected: str) -> bool:
+    """True when the file's SHA-256 matches expected (empty expected = no check)."""
+    expected = (expected or "").strip().lower()
+    if not expected:
+        return True
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest() == expected
+    except OSError:
+        return False
 
 
 def get_filename_from_headers(response, original_url):
@@ -152,7 +168,8 @@ async def api_download_file(request):
     directory = data.get("directory")
     civitai_token = data.get("civitai_token", "").strip()
     hf_token = data.get("hf_token", "").strip()
-    
+    expected_sha256 = (data.get("sha256") or "").strip()
+
     print(f"[Honda Download API] Received download request for: {url}")
     print(f"[Honda Download API] CivitAI Token present: {bool(civitai_token)}")
     
@@ -209,9 +226,15 @@ async def api_download_file(request):
                     response = urllib.request.urlopen(req)
                 except urllib.error.HTTPError as e:
                     if e.code == 416:  # Already complete
-                        PromptServer.instance.send_sync("honda_download_progress", {
-                            "url": url, "progress": 100.0, "status": "done", "filename": filename
-                        })
+                        if _verify_sha256(target_path, expected_sha256):
+                            PromptServer.instance.send_sync("honda_download_progress", {
+                                "url": url, "progress": 100.0, "status": "done", "filename": filename
+                            })
+                        else:
+                            PromptServer.instance.send_sync("honda_download_progress", {
+                                "url": url, "progress": 100.0, "status": "checksum_mismatch",
+                                "error": f"SHA-256 mismatch for {filename}", "filename": filename
+                            })
                         return
                     raise e
 
@@ -255,6 +278,11 @@ async def api_download_file(request):
                 # Do NOT delete the file if canceled, so we can resume later!
                 PromptServer.instance.send_sync("honda_download_progress", {
                     "url": url, "progress": 0.0, "status": "idle", "filename": filename
+                })
+            elif not _verify_sha256(target_path, expected_sha256):
+                PromptServer.instance.send_sync("honda_download_progress", {
+                    "url": url, "progress": 100.0, "status": "checksum_mismatch",
+                    "error": f"SHA-256 mismatch for {filename}", "filename": filename
                 })
             else:
                 PromptServer.instance.send_sync("honda_download_progress", {
