@@ -73,6 +73,17 @@ class HondaSaveImage(io.ComfyNode):
                     display_name="Watermark",
                     tooltip="Connect an 'Image Watermark' or 'Text Watermark' node.",
                 ),
+                io.String.Input(
+                    "metadata_source_path",
+                    default="",
+                    optional=True,
+                    force_input=True,
+                    display_name="Metadata Source Path",
+                    tooltip=(
+                        "Optional source image whose metadata is copied into every saved file. "
+                        "The explicit Metadata input wins on conflicting keys."
+                    ),
+                ),
             ],
             outputs=[
                 io.Array.Output(display_name="Saved Paths"),
@@ -98,6 +109,7 @@ class HondaSaveImage(io.ComfyNode):
         webp_quality: int = 95,
         webp_lossless: bool = False,
         watermark: dict | None = None,
+        metadata_source_path: str = "",
     ) -> io.NodeOutput:
         filename = (filename or "ComfyUI").strip()
         save_dir = (path_override or folder_paths.get_output_directory()).strip()
@@ -142,6 +154,24 @@ class HondaSaveImage(io.ComfyNode):
 
         meta_str = (metadata or "").strip()
 
+        # Optional metadata source: read once up front (fail fast, before
+        # writing any files), then injected under the explicit payload.
+        source_meta_str = ""
+        source_path = (metadata_source_path or "").strip()
+        if source_path:
+            if not os.path.exists(source_path):
+                raise FileNotFoundError(f"Metadata source file not found: {source_path}")
+            if ime is None:
+                raise FileNotFoundError(
+                    "The 'ime' Python module was not found. Install the 'image-metadata-editor-py' pip package into your ComfyUI Python environment."
+                )
+            try:
+                source_data = ime.read_metadata(source_path)
+            except (RuntimeError, ValueError) as e:
+                raise RuntimeError(f"ime failed reading metadata source: {e}") from e
+            if source_data:
+                source_meta_str = json.dumps(source_data, ensure_ascii=False)
+
         # Per-format tracking: first saved path for each format (last batch wins)
         png_path: str = ""
         jpg_path: str = ""
@@ -160,6 +190,7 @@ class HondaSaveImage(io.ComfyNode):
                 full_path = os.path.join(save_dir, file_name)
 
                 clean_meta = sanitize_for_ime(meta_str, fmt) if meta_str not in ("", "{}") else ""
+                source_clean = sanitize_for_ime(source_meta_str, fmt) if source_meta_str else ""
 
                 if fmt == "png":
                     img.save(full_path, compress_level=png_compress_level)
@@ -175,13 +206,16 @@ class HondaSaveImage(io.ComfyNode):
                     if not webp_path:
                         webp_path = full_path
 
-                # Inject metadata via the ime Python module
-                if clean_meta:
+                # Inject metadata via the ime Python module (source payload
+                # first, explicit payload second so it wins on conflicts)
+                payloads = [p for p in (source_clean, clean_meta) if p]
+                if payloads:
                     if ime is not None:
-                        try:
-                            ime.set_metadata(full_path, json.loads(clean_meta))
-                        except (RuntimeError, ValueError) as e:
-                            print(f"[HondaSaveImage] Warning: Failed to inject metadata: {e}")
+                        for payload in payloads:
+                            try:
+                                ime.set_metadata(full_path, json.loads(payload))
+                            except (RuntimeError, ValueError) as e:
+                                print(f"[HondaSaveImage] Warning: Failed to inject metadata: {e}")
                     else:
                         print("[HondaSaveImage] Warning: 'ime' module not found. Skipping metadata injection.")
 

@@ -273,3 +273,64 @@ def test_watermark_helpers():
     assert wm_mod._calc_pos("center", 100, 80, 20, 10, 5) == (40, 35)
     assert wm_mod._resolve_font("[default]", 20) is not None
     assert wm_mod._resolve_font("no-such-font-xyz", 20) is not None
+
+
+# --------------------------------------------------------------------------
+# Save Image: metadata source copy (added later)
+# --------------------------------------------------------------------------
+
+
+def test_save_image_copies_metadata_from_source(honda, unbox, tmp_path):
+    import ime
+
+    cls = mod("nodes.image.save_image").HondaSaveImage
+    source = make_png(tmp_path / "source.png",
+                      text_chunks={"HondaTest": "from-source", "Shared": "source"})
+    t = tensor_from_image(Image.new("RGB", (8, 8)))
+    vals = unbox(_save(cls, tmp_path / "out", t, metadata_source_path=source))
+    data = ime.read_metadata(vals[1])
+    assert data["custom"]["PngText"]["HondaTest"] == "from-source"
+    assert data["custom"]["PngText"]["Shared"] == "source"
+
+
+def test_save_image_explicit_metadata_wins_over_source(honda, unbox, tmp_path):
+    import ime
+
+    cls = mod("nodes.image.save_image").HondaSaveImage
+    source = make_png(tmp_path / "source.png",
+                      text_chunks={"HondaTest": "from-source", "Shared": "source"})
+    t = tensor_from_image(Image.new("RGB", (8, 8)))
+    explicit = '{"custom": {"PngText": {"Shared": "explicit"}}}'
+    vals = unbox(_save(cls, tmp_path / "out", t, metadata=explicit,
+                       metadata_source_path=source))
+    data = ime.read_metadata(vals[1])
+    assert data["custom"]["PngText"]["Shared"] == "explicit"
+    assert data["custom"]["PngText"]["HondaTest"] == "from-source"
+
+
+def test_save_image_missing_metadata_source_raises(honda, unbox, tmp_path):
+    cls = mod("nodes.image.save_image").HondaSaveImage
+    t = tensor_from_image(Image.new("RGB", (8, 8)))
+    with pytest.raises(FileNotFoundError):
+        _save(cls, tmp_path / "out", t, metadata_source_path=str(tmp_path / "missing.png"))
+
+
+def test_save_image_empty_source_metadata_is_ok(honda, unbox, tmp_path):
+    cls = mod("nodes.image.save_image").HondaSaveImage
+    source = make_png(tmp_path / "plain.png")
+    t = tensor_from_image(Image.new("RGB", (8, 8)))
+    vals = unbox(_save(cls, tmp_path / "out", t, metadata_source_path=source))
+    assert os.path.exists(vals[1])
+
+
+def test_save_image_source_metadata_into_jpg(honda, unbox, tmp_path):
+    import ime
+
+    cls = mod("nodes.image.save_image").HondaSaveImage
+    source = make_png(tmp_path / "source.png", text_chunks={"HondaTest": "from-source"})
+    t = tensor_from_image(Image.new("RGB", (8, 8)))
+    vals = unbox(_save(cls, tmp_path / "out", t, save_png=False, save_jpg=True,
+                       metadata_source_path=source))
+    assert vals[2].endswith(".jpg")
+    dumped = json.dumps(ime.read_metadata(vals[2]))
+    assert "HondaTest" in dumped
