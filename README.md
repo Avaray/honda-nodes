@@ -17,6 +17,10 @@ At its core, this project is built around the integrated [IME](https://github.co
 - **Tools**: Bulk file downloading (with optional SHA-256 verification) and HTTP requests directly from the node graph.
 - **Logic**: Control flow and automation logic nodes (TODO: coming soon!).
 
+## 🧪 Examples
+
+Three ready-to-run workflows live in [`examples/`](examples/README.md): inspect & tag image metadata (1), clean up a messy comma list (2), and take a folder inventory (3). Each graph carries a note with setup steps.
+
 ## 📦 Installation
 
 ### Method 1: ComfyUI Manager (Recommended)

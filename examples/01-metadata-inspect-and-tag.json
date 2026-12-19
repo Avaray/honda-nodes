@@ -1,0 +1,679 @@
+{
+ "id": "3e2131c4-2a3e-49f3-9172-058992e2b0ae",
+ "revision": 0,
+ "last_node_id": 9,
+ "last_link_id": 8,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "MarkdownNote",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    1040,
+    230
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "properties": {},
+   "widgets_values": [
+    "## Example 1 — Inspect metadata, save a tagged copy\n**Real-life job:** see what metadata an AI image carries, then publish a copy with your own tag — without touching the original.\n1. **Pick an image** in the Load Image node (click/dropzone at the top of the node).\n2. **Queue.** The saved copy lands in ComfyUI's `output/` folder (PNG only here) with:\n   - the source metadata copied over (`Metadata Source Path`),\n   - your `Copyright`/`Source` tags added by Write Metadata (edit the JSON in that node first!).\n3. The three previews show: the detected **format** (JSON Get Value on Extract's Info), the **full metadata JSON**, and the **path of the tagged copy** (Write Metadata result).\nTip: rename the copy via the `filename` input on Save Image (convert it to a widget if needed)."
+   ],
+   "inputs": [],
+   "outputs": []
+  },
+  {
+   "id": 2,
+   "type": "Honda_LoadImage",
+   "pos": [
+    0,
+    280
+   ],
+   "size": [
+    280,
+    460
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_LoadImage"
+   },
+   "inputs": [
+    {
+     "localized_name": "Image File",
+     "name": "image_file",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "image_file"
+     }
+    },
+    {
+     "localized_name": "Path Override",
+     "name": "path_override",
+     "type": "STRING",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Image",
+     "name": "Image",
+     "type": "IMAGE",
+     "slotIndex": 0,
+     "links": [
+      5
+     ]
+    },
+    {
+     "localized_name": "Metadata",
+     "name": "Metadata",
+     "type": "STRING",
+     "slotIndex": 1,
+     "links": null
+    },
+    {
+     "localized_name": "Path",
+     "name": "Path",
+     "type": "STRING",
+     "slotIndex": 2,
+     "links": [
+      1,
+      6
+     ]
+    },
+    {
+     "localized_name": "Format",
+     "name": "Format",
+     "type": "STRING",
+     "slotIndex": 3,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    "",
+    ""
+   ],
+   "title": "Load Image — pick yours"
+  },
+  {
+   "id": 3,
+   "type": "Honda_ExtractMetadata",
+   "pos": [
+    420,
+    280
+   ],
+   "size": [
+    480,
+    420
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_ExtractMetadata"
+   },
+   "inputs": [
+    {
+     "localized_name": "File Path",
+     "name": "file_path",
+     "type": "STRING",
+     "link": 1,
+     "widget": {
+      "name": "file_path"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      4
+     ]
+    },
+    {
+     "localized_name": "Info",
+     "name": "Info",
+     "type": "STRING",
+     "slotIndex": 1,
+     "links": [
+      2
+     ]
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Extract Metadata"
+  },
+  {
+   "id": 4,
+   "type": "Honda_JSONGetValue",
+   "pos": [
+    1020,
+    280
+   ],
+   "size": [
+    340,
+    240
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_JSONGetValue"
+   },
+   "inputs": [
+    {
+     "localized_name": "JSON Data",
+     "name": "json_data",
+     "type": "STRING",
+     "link": 2
+    },
+    {
+     "localized_name": "jq Filter",
+     "name": "jq_filter",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "jq_filter"
+     }
+    },
+    {
+     "localized_name": "Raw Output (-r)",
+     "name": "raw_output",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "raw_output"
+     }
+    },
+    {
+     "localized_name": "Default Value",
+     "name": "default_value",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "default_value"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Result",
+     "name": "Result",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "widgets_values": [
+    ".format",
+    true,
+    ""
+   ],
+   "title": "JSON Get Value: format only"
+  },
+  {
+   "id": 5,
+   "type": "Honda_TextPreview",
+   "pos": [
+    1420,
+    280
+   ],
+   "size": [
+    340,
+    220
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text Input",
+     "name": "text_input",
+     "type": "STRING",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text Pass-through",
+     "name": "Text Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Detected format"
+  },
+  {
+   "id": 6,
+   "type": "Honda_TextPreview",
+   "pos": [
+    1020,
+    580
+   ],
+   "size": [
+    340,
+    220
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text Input",
+     "name": "text_input",
+     "type": "STRING",
+     "link": 4
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text Pass-through",
+     "name": "Text Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Full metadata JSON"
+  },
+  {
+   "id": 7,
+   "type": "Honda_SaveImage",
+   "pos": [
+    420,
+    760
+   ],
+   "size": [
+    320,
+    560
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_SaveImage"
+   },
+   "inputs": [
+    {
+     "localized_name": "Image",
+     "name": "image",
+     "type": "IMAGE",
+     "link": 5
+    },
+    {
+     "localized_name": "Metadata",
+     "name": "metadata",
+     "type": "STRING",
+     "link": null
+    },
+    {
+     "localized_name": "Path Override",
+     "name": "path_override",
+     "type": "STRING",
+     "link": null
+    },
+    {
+     "localized_name": "Format Override",
+     "name": "format_override",
+     "type": "STRING",
+     "link": null
+    },
+    {
+     "localized_name": "Filename",
+     "name": "filename",
+     "type": "STRING",
+     "link": null
+    },
+    {
+     "localized_name": "Save PNG",
+     "name": "save_png",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "save_png"
+     }
+    },
+    {
+     "localized_name": "Save JPG",
+     "name": "save_jpg",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "save_jpg"
+     }
+    },
+    {
+     "localized_name": "Save WEBP",
+     "name": "save_webp",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "save_webp"
+     }
+    },
+    {
+     "localized_name": "PNG Compression",
+     "name": "png_compress_level",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "png_compress_level"
+     }
+    },
+    {
+     "localized_name": "JPG Quality",
+     "name": "jpg_quality",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "jpg_quality"
+     }
+    },
+    {
+     "localized_name": "WEBP Quality",
+     "name": "webp_quality",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "webp_quality"
+     }
+    },
+    {
+     "localized_name": "WEBP Lossless",
+     "name": "webp_lossless",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "webp_lossless"
+     }
+    },
+    {
+     "localized_name": "Watermark",
+     "name": "watermark",
+     "type": "HONDA_WATERMARK",
+     "link": null
+    },
+    {
+     "localized_name": "Metadata Source Path",
+     "name": "metadata_source_path",
+     "type": "STRING",
+     "link": 6
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Saved Paths",
+     "name": "Saved Paths",
+     "type": "ARRAY",
+     "slotIndex": 0,
+     "links": null
+    },
+    {
+     "localized_name": "PNG Path",
+     "name": "PNG Path",
+     "type": "STRING",
+     "slotIndex": 1,
+     "links": [
+      7
+     ]
+    },
+    {
+     "localized_name": "JPG Path",
+     "name": "JPG Path",
+     "type": "STRING",
+     "slotIndex": 2,
+     "links": null
+    },
+    {
+     "localized_name": "WEBP Path",
+     "name": "WEBP Path",
+     "type": "STRING",
+     "slotIndex": 3,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    true,
+    false,
+    false,
+    4,
+    95,
+    95,
+    false,
+    ""
+   ],
+   "title": "Save a copy (PNG only)"
+  },
+  {
+   "id": 8,
+   "type": "Honda_WriteMetadata",
+   "pos": [
+    880,
+    760
+   ],
+   "size": [
+    380,
+    320
+   ],
+   "flags": {},
+   "order": 8,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_WriteMetadata"
+   },
+   "inputs": [
+    {
+     "localized_name": "File Path",
+     "name": "file_path",
+     "type": "STRING",
+     "link": 7,
+     "widget": {
+      "name": "file_path"
+     }
+    },
+    {
+     "localized_name": "Metadata (JSON)",
+     "name": "metadata",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "metadata"
+     }
+    },
+    {
+     "localized_name": "Output Path (optional)",
+     "name": "output_path",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "output_path"
+     }
+    },
+    {
+     "localized_name": "Wipe Keys (JSON list)",
+     "name": "wipe_keys",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "wipe_keys"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Result Path",
+     "name": "Result Path",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      8
+     ]
+    }
+   ],
+   "widgets_values": [
+    "",
+    "{\"Copyright\": \"Example Author - replace me\", \"Source\": \"Honda Nodes example\"}",
+    "",
+    "[]"
+   ],
+   "title": "Write Metadata (on the saved copy)"
+  },
+  {
+   "id": 9,
+   "type": "Honda_TextPreview",
+   "pos": [
+    1420,
+    760
+   ],
+   "size": [
+    340,
+    220
+   ],
+   "flags": {},
+   "order": 9,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text Input",
+     "name": "text_input",
+     "type": "STRING",
+     "link": 8
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text Pass-through",
+     "name": "Text Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Tagged copy path"
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   2,
+   3,
+   0,
+   "STRING"
+  ],
+  [
+   2,
+   3,
+   1,
+   4,
+   0,
+   "STRING"
+  ],
+  [
+   3,
+   4,
+   0,
+   5,
+   0,
+   "STRING"
+  ],
+  [
+   4,
+   3,
+   0,
+   6,
+   0,
+   "STRING"
+  ],
+  [
+   5,
+   2,
+   0,
+   7,
+   0,
+   "IMAGE"
+  ],
+  [
+   6,
+   2,
+   2,
+   7,
+   13,
+   "STRING"
+  ],
+  [
+   7,
+   7,
+   1,
+   8,
+   0,
+   "STRING"
+  ],
+  [
+   8,
+   8,
+   0,
+   9,
+   0,
+   "STRING"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "Example 1: inspect image metadata, save a tagged copy",
+   "bounding": [
+    -40,
+    -80,
+    1840,
+    1460
+   ],
+   "color": "#3f789e",
+   "fontSize": 24,
+   "locked": false,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    40,
+    90
+   ]
+  }
+ },
+ "version": 0.4
+}

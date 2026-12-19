@@ -1,0 +1,531 @@
+{
+ "id": "930650a3-4f5c-40e7-8489-e0e747d6d744",
+ "revision": 0,
+ "last_node_id": 7,
+ "last_link_id": 5,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "MarkdownNote",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    1040,
+    190
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "properties": {},
+   "widgets_values": [
+    "## Example 2 — Clean up a messy comma-separated list\n**Real-life job:** you have items typed as one comma list (`banana,Apple,cherry,...`) and want them sorted and joined into a clean sentence.\n1. **Queue as-is** — it runs out of the box with the sample list in the Text node. Edit that text to your own items.\n2. Text Split (Comma -> New Line Each) turns the list into the pack's array convention; Array Sort orders it; Array To Text joins with `; `.\n3. Text Concatenate adds the `Sorted list: ` prefix; the final preview shows the result.\nTry: change Array Sort mode to Numeric with numbers like `10,2,30`, or the separator in Array To Text."
+   ],
+   "inputs": [],
+   "outputs": []
+  },
+  {
+   "id": 2,
+   "type": "Honda_Text",
+   "pos": [
+    0,
+    240
+   ],
+   "size": [
+    340,
+    180
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_Text"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text",
+     "name": "text",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "text"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      1
+     ]
+    }
+   ],
+   "widgets_values": [
+    "banana,Apple,cherry,10x,2x,fig"
+   ],
+   "title": "Your messy list (edit me)"
+  },
+  {
+   "id": 3,
+   "type": "Honda_TextSplit",
+   "pos": [
+    0,
+    480
+   ],
+   "size": [
+    340,
+    280
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextSplit"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text",
+     "name": "text",
+     "type": "STRING",
+     "link": 1
+    },
+    {
+     "localized_name": "Split By",
+     "name": "split_by",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "split_by"
+     }
+    },
+    {
+     "localized_name": "Custom Splitter",
+     "name": "custom_splitter",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "custom_splitter"
+     }
+    },
+    {
+     "localized_name": "Output Type",
+     "name": "output_type",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "output_type"
+     }
+    },
+    {
+     "localized_name": "Skip Empty",
+     "name": "skip_empty",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "skip_empty"
+     }
+    },
+    {
+     "localized_name": "Trim Whitespaces",
+     "name": "trim_whitespaces",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "trim_whitespaces"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      2
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Comma (,)",
+    "",
+    "New Line Each",
+    true,
+    true
+   ],
+   "title": "Split: comma -> lines"
+  },
+  {
+   "id": 4,
+   "type": "Honda_ArraySort",
+   "pos": [
+    440,
+    480
+   ],
+   "size": [
+    340,
+    220
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_ArraySort"
+   },
+   "inputs": [
+    {
+     "localized_name": "Array",
+     "name": "array",
+     "type": "STRING",
+     "link": 2
+    },
+    {
+     "localized_name": "Mode",
+     "name": "mode",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "mode"
+     }
+    },
+    {
+     "localized_name": "Trim Items",
+     "name": "trim_items",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "trim_items"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Array",
+     "name": "Array",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      3
+     ]
+    },
+    {
+     "localized_name": "Count",
+     "name": "Count",
+     "type": "INT",
+     "slotIndex": 1,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    "Alphabetical",
+    true
+   ],
+   "title": "Sort items"
+  },
+  {
+   "id": 5,
+   "type": "Honda_ArrayToText",
+   "pos": [
+    440,
+    760
+   ],
+   "size": [
+    340,
+    220
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_ArrayToText"
+   },
+   "inputs": [
+    {
+     "localized_name": "Array",
+     "name": "array",
+     "type": "STRING",
+     "link": 3
+    },
+    {
+     "localized_name": "Separator",
+     "name": "separator",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "separator"
+     }
+    },
+    {
+     "localized_name": "Trim Items",
+     "name": "trim_items",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "trim_items"
+     }
+    },
+    {
+     "localized_name": "Remove Empty",
+     "name": "remove_empty",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "remove_empty"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text",
+     "name": "Text",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      4
+     ]
+    },
+    {
+     "localized_name": "Count",
+     "name": "Count",
+     "type": "INT",
+     "slotIndex": 1,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    "; ",
+    true,
+    true
+   ],
+   "title": "Join with '; '"
+  },
+  {
+   "id": 6,
+   "type": "Honda_TextConcatenate",
+   "pos": [
+    900,
+    760
+   ],
+   "size": [
+    340,
+    240
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextConcatenate"
+   },
+   "inputs": [
+    {
+     "localized_name": "Case Mode",
+     "name": "case_mode",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "case_mode"
+     }
+    },
+    {
+     "localized_name": "Separator",
+     "name": "separator",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "separator"
+     }
+    },
+    {
+     "localized_name": "Replace Whitespaces With",
+     "name": "replace_whitespaces_with",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "replace_whitespaces_with"
+     }
+    },
+    {
+     "localized_name": "Global Prefix",
+     "name": "global_prefix",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "global_prefix"
+     }
+    },
+    {
+     "localized_name": "Global Suffix",
+     "name": "global_suffix",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "global_suffix"
+     }
+    },
+    {
+     "localized_name": "Skip Empty",
+     "name": "skip_empty",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "skip_empty"
+     }
+    },
+    {
+     "localized_name": "Trim Whitespaces",
+     "name": "trim_whitespaces",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "trim_whitespaces"
+     }
+    },
+    {
+     "localized_name": "Texts",
+     "name": "texts",
+     "type": "COMFY_AUTOGROW_V3",
+     "link": null
+    },
+    {
+     "localized_name": "Text Input 01",
+     "name": "texts.Text Input 01",
+     "type": "STRING",
+     "link": 4
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      5
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Keep Original",
+    " ",
+    " ",
+    "Sorted list: ",
+    "",
+    true,
+    false
+   ],
+   "title": "Add prefix"
+  },
+  {
+   "id": 7,
+   "type": "Honda_TextPreview",
+   "pos": [
+    1360,
+    760
+   ],
+   "size": [
+    340,
+    220
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text Input",
+     "name": "text_input",
+     "type": "STRING",
+     "link": 5
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text Pass-through",
+     "name": "Text Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Result"
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   0,
+   3,
+   0,
+   "STRING"
+  ],
+  [
+   2,
+   3,
+   0,
+   4,
+   0,
+   "STRING"
+  ],
+  [
+   3,
+   4,
+   0,
+   5,
+   0,
+   "STRING"
+  ],
+  [
+   4,
+   5,
+   0,
+   6,
+   8,
+   "STRING"
+  ],
+  [
+   5,
+   6,
+   0,
+   7,
+   0,
+   "STRING"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "Example 2: clean up a messy comma list",
+   "bounding": [
+    -40,
+    -80,
+    1780,
+    1140
+   ],
+   "color": "#3f789e",
+   "fontSize": 24,
+   "locked": false,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    40,
+    90
+   ]
+  }
+ },
+ "version": 0.4
+}
