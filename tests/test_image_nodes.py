@@ -61,6 +61,7 @@ def test_load_image_by_name(honda, unbox, comfy_dirs):
     assert tuple(vals[0].shape) == (1, 8, 8, 3)
     assert vals[2] == path
     assert vals[3] == "png"
+    assert vals[4] == 8 and vals[5] == 8  # Width, Height outputs
     assert isinstance(json.loads(vals[1]), dict)
 
 

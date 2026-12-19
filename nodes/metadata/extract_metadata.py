@@ -29,6 +29,7 @@ class HondaExtractMetadata(io.ComfyNode):
             ],
             outputs=[
                 io.String.Output(display_name="Output"),
+                io.String.Output(display_name="Info"),
             ],
         )
 
@@ -54,11 +55,17 @@ class HondaExtractMetadata(io.ComfyNode):
 
         text = json.dumps(metadata, indent=2, ensure_ascii=False)
 
+        try:
+            info_text = json.dumps(ime.info(file_path), indent=2, ensure_ascii=False, default=str)
+        except Exception:
+            info_text = "{}"
+
         # The frontend (extract_metadata.js) reads these keys in onExecuted():
         #   resolved_path  -> the path this run actually used (also when it came from a link)
         #   metadata_text  -> what goes into the preview box
         return io.NodeOutput(
             text,
+            info_text,
             ui={
                 "resolved_path": (file_path,),
                 "metadata_text": (text,),

@@ -19,6 +19,13 @@ from .nodes.text.text_match import HondaTextMatch
 from .nodes.metadata.extract_metadata import HondaExtractMetadata
 from .nodes.metadata.write_metadata import HondaWriteMetadata
 from .nodes.metadata.convert_metadata import HondaConvertMetadataFormat
+from .nodes.metadata.wipe_metadata import HondaWipeMetadata
+from .nodes.metadata.copy_metadata import HondaCopyMetadata
+from .nodes.metadata.metadata_diff import HondaMetadataDiff
+from .nodes.metadata.comfyui_workflow import (
+    HondaEmbedComfyuiWorkflow,
+    HondaExtractComfyuiWorkflow,
+)
 from .nodes.image.load_image import HondaLoadImage
 from .nodes.image.save_image import HondaSaveImage
 from .nodes.image.preview_image import HondaPreviewImage
@@ -73,6 +80,11 @@ class HondaNodesExtension(ComfyExtension):
             HondaExtractMetadata,
             HondaWriteMetadata,
             HondaConvertMetadataFormat,
+            HondaWipeMetadata,
+            HondaCopyMetadata,
+            HondaMetadataDiff,
+            HondaExtractComfyuiWorkflow,
+            HondaEmbedComfyuiWorkflow,
             HondaLoadImage,
             HondaSaveImage,
             HondaPreviewImage,

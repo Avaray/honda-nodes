@@ -202,6 +202,192 @@ def test_write_metadata_unknown_keys_are_sanitized(honda, unbox, png_plain):
     assert ime.read_metadata(png_plain)["custom"]["PngText"]["rating"] == "5"
 
 
+def test_extract_metadata_info_output(honda, unbox, png_with_text):
+    cls = mod("nodes.metadata.extract_metadata").HondaExtractMetadata
+    vals = unbox(cls.execute(png_with_text))
+    info = json.loads(vals[1])
+    assert info["format"] == "png"
+    assert info["width"] == 8 and info["height"] == 8
+
+
+# --------------------------------------------------------------------------
+# delete_metadata_paths / diff_metadata (pure)
+# --------------------------------------------------------------------------
+
+
+def test_delete_metadata_paths():
+    data = {"custom": {"PngText": {"a": "1", "b": "2"}}, "exif": {"Artist": "A"}}
+    out = fmt.delete_metadata_paths(data, ["custom.PngText.a", "exif.Artist", "missing.path"])
+    assert out == {"custom": {"PngText": {"b": "2"}}, "exif": {}}
+    # original not mutated
+    assert data["custom"]["PngText"]["a"] == "1"
+
+
+def test_delete_metadata_paths_non_dict():
+    assert fmt.delete_metadata_paths([1, 2], ["a"]) == {}
+
+
+def test_diff_metadata():
+    a = {"x": 1, "y": {"p": 1, "q": 2}, "gone": True}
+    b = {"x": 1, "y": {"p": 9, "r": 3}, "new": [1, 2]}
+    d = fmt.diff_metadata(a, b)
+    assert d["changed"] == {"y.p": [1, 9]}
+    assert d["removed"] == {"y.q": 2, "gone": True}
+    assert d["added"] == {"y.r": 3, "new": [1, 2]}
+    assert fmt.diff_metadata(a, a) == {"added": {}, "removed": {}, "changed": {}}
+
+
+# --------------------------------------------------------------------------
+# Wipe Metadata node
+# --------------------------------------------------------------------------
+
+
+def test_wipe_metadata_in_place(honda, unbox, png_with_text):
+    import ime
+
+    cls = mod("nodes.metadata.wipe_metadata").HondaWipeMetadata
+    assert unbox(cls.execute(png_with_text)) == (png_with_text,)
+    assert ime.read_metadata(png_with_text) == {}
+
+
+def test_wipe_metadata_output_path_keeps_original(honda, unbox, png_with_text, tmp_path):
+    import ime
+
+    cls = mod("nodes.metadata.wipe_metadata").HondaWipeMetadata
+    out_path = str(tmp_path / "wiped.png")
+    assert unbox(cls.execute(png_with_text, out_path)) == (out_path,)
+    assert ime.read_metadata(out_path) == {}
+    assert ime.read_metadata(png_with_text)["custom"]["PngText"]["HondaTest"] == "yes"
+
+
+def test_wipe_metadata_dry_run(honda, unbox, png_with_text):
+    import ime
+
+    cls = mod("nodes.metadata.wipe_metadata").HondaWipeMetadata
+    assert unbox(cls.execute(png_with_text, "", True)) == (png_with_text,)
+    assert ime.read_metadata(png_with_text)["custom"]["PngText"]["HondaTest"] == "yes"
+
+
+def test_wipe_metadata_errors(honda, unbox, tmp_path):
+    cls = mod("nodes.metadata.wipe_metadata").HondaWipeMetadata
+    with pytest.raises(ValueError):
+        cls.execute("")
+    with pytest.raises(FileNotFoundError):
+        cls.execute(str(tmp_path / "missing.png"))
+
+
+# --------------------------------------------------------------------------
+# Write Metadata wipe_keys extension
+# --------------------------------------------------------------------------
+
+
+def test_write_metadata_wipe_keys(honda, unbox, png_with_text):
+    import ime
+
+    cls = mod("nodes.metadata.write_metadata").HondaWriteMetadata
+    meta = '{"custom": {"PngText": {"New": "1"}}}'
+    cls.execute(png_with_text, meta, "", '["custom.PngText.HondaTest"]')
+    data = ime.read_metadata(png_with_text)
+    assert data["custom"]["PngText"]["New"] == "1"
+    assert "HondaTest" not in data["custom"]["PngText"]
+    assert data["custom"]["PngText"]["Comment"] == "hello meta"
+
+
+def test_write_metadata_wipe_keys_validation(honda, unbox, png_plain):
+    cls = mod("nodes.metadata.write_metadata").HondaWriteMetadata
+    with pytest.raises(ValueError):
+        cls.execute(png_plain, '{"a": 1}', "", '{"not": "a list"}')
+    with pytest.raises(ValueError):
+        cls.execute(png_plain, '{"a": 1}', "", "not json")
+
+
+# --------------------------------------------------------------------------
+# Copy Metadata node
+# --------------------------------------------------------------------------
+
+
+def test_copy_metadata(honda, unbox, png_with_text, png_plain):
+    import ime
+
+    cls = mod("nodes.metadata.copy_metadata").HondaCopyMetadata
+    assert unbox(cls.execute(png_with_text, png_plain)) == (png_plain,)
+    data = ime.read_metadata(png_plain)
+    assert data["custom"]["PngText"]["HondaTest"] == "yes"
+    assert data["custom"]["PngText"]["Comment"] == "hello meta"
+
+
+def test_copy_metadata_no_source_metadata_raises(honda, unbox, png_plain, tmp_path):
+    cls = mod("nodes.metadata.copy_metadata").HondaCopyMetadata
+    target = str(tmp_path / "t.png")
+    Image.new("RGB", (8, 8)).save(target)
+    with pytest.raises(ValueError):
+        cls.execute(png_plain, target)
+
+
+def test_copy_metadata_errors(honda, unbox, png_plain, tmp_path):
+    cls = mod("nodes.metadata.copy_metadata").HondaCopyMetadata
+    with pytest.raises(ValueError):
+        cls.execute("", png_plain)
+    with pytest.raises(FileNotFoundError):
+        cls.execute(str(tmp_path / "missing.png"), png_plain)
+    with pytest.raises(FileNotFoundError):
+        cls.execute(png_plain, str(tmp_path / "missing.png"))
+
+
+# --------------------------------------------------------------------------
+# Metadata Diff node
+# --------------------------------------------------------------------------
+
+
+def test_metadata_diff_node(honda, unbox):
+    cls = mod("nodes.metadata.metadata_diff").HondaMetadataDiff
+    out = json.loads(unbox(cls.execute('{"a": 1, "b": 2}', '{"a": 1, "b": 3, "c": 4}'))[0])
+    assert out["changed"] == {"b": [2, 3]}
+    assert out["added"] == {"c": 4}
+    assert out["removed"] == {}
+    assert unbox(cls.execute("", ""))[0] == '{\n  "added": {},\n  "removed": {},\n  "changed": {}\n}'
+    with pytest.raises(ValueError):
+        cls.execute("not json", "{}")
+
+
+# --------------------------------------------------------------------------
+# ComfyUI workflow extract/embed nodes
+# --------------------------------------------------------------------------
+
+WF = {"id": "test", "nodes": [{"id": 1, "type": "Honda_Text"}]}
+
+
+def test_embed_extract_workflow_png_roundtrip(honda, unbox, png_plain, tmp_path):
+    embed = mod("nodes.metadata.comfyui_workflow").HondaEmbedComfyuiWorkflow
+    extract = mod("nodes.metadata.comfyui_workflow").HondaExtractComfyuiWorkflow
+    out_path = str(tmp_path / "with_wf.png")
+    assert unbox(embed.execute(png_plain, json.dumps(WF), out_path)) == (out_path,)
+    assert json.loads(unbox(extract.execute(out_path))[0]) == WF
+
+
+def test_embed_extract_workflow_jpg_roundtrip(honda, unbox, jpg_plain, tmp_path):
+    embed = mod("nodes.metadata.comfyui_workflow").HondaEmbedComfyuiWorkflow
+    extract = mod("nodes.metadata.comfyui_workflow").HondaExtractComfyuiWorkflow
+    out_path = str(tmp_path / "with_wf.jpg")
+    unbox(embed.execute(jpg_plain, json.dumps(WF), out_path))
+    assert json.loads(unbox(extract.execute(out_path))[0]) == WF
+
+
+def test_extract_workflow_none_embedded(honda, unbox, png_plain):
+    extract = mod("nodes.metadata.comfyui_workflow").HondaExtractComfyuiWorkflow
+    assert unbox(extract.execute(png_plain)) == ("",)
+
+
+def test_embed_workflow_validation(honda, unbox, png_plain):
+    embed = mod("nodes.metadata.comfyui_workflow").HondaEmbedComfyuiWorkflow
+    with pytest.raises(ValueError):
+        embed.execute(png_plain, "")
+    with pytest.raises(ValueError):
+        embed.execute(png_plain, "not json")
+    with pytest.raises(ValueError):
+        embed.execute(png_plain, "[1,2]")
+
+
 def test_write_metadata_validation_errors(honda, unbox, png_plain, tmp_path):
     cls = mod("nodes.metadata.write_metadata").HondaWriteMetadata
     with pytest.raises(ValueError):

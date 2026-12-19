@@ -47,6 +47,8 @@ class HondaLoadImage(io.ComfyNode):
                 io.String.Output(display_name="Metadata"),
                 io.String.Output(display_name="Path"),
                 io.String.Output(display_name="Format"),
+                io.Int.Output(display_name="Width"),
+                io.Int.Output(display_name="Height"),
             ],
         )
 
@@ -97,6 +99,7 @@ class HondaLoadImage(io.ComfyNode):
         # Our JS "executed" handler picks this up and updates the DOM widget instead.
         return io.NodeOutput(
             image_tensor, metadata_text, image_path, img_format,
+            int(image_tensor.shape[2]), int(image_tensor.shape[1]),
             ui={"honda_preview": [{"filename": preview_name, "type": "input", "subfolder": ""}]}
         )
 

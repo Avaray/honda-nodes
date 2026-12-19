@@ -136,6 +136,61 @@ def sanitize_for_ime(meta_str: str, target_format: str) -> str:
     return translate_metadata(result, target_format)
 
 
+def delete_metadata_paths(data: dict, paths) -> dict:
+    """Return a copy of ``data`` with the given dotted paths removed.
+
+    Paths use dot notation ("custom.PngText.workflow"); missing paths are
+    ignored. Empty parent dicts left behind are kept (ime treats them as
+    absent), which keeps this a purely structural operation.
+    """
+    import copy
+
+    result = copy.deepcopy(data) if isinstance(data, dict) else {}
+    for path in paths or []:
+        if not isinstance(path, str) or not path:
+            continue
+        parts = path.split(".")
+        node = result
+        for part in parts[:-1]:
+            if not isinstance(node, dict) or part not in node:
+                node = None
+                break
+            node = node[part]
+        if isinstance(node, dict):
+            node.pop(parts[-1], None)
+    return result
+
+
+def diff_metadata(a, b) -> dict:
+    """Structural diff of two metadata values.
+
+    Returns {"added": {path: new}, "removed": {path: old},
+    "changed": {path: [old, new]}} with dot-notation paths. Dicts are
+    compared recursively; everything else (including lists) is a leaf.
+    """
+    added: dict = {}
+    removed: dict = {}
+    changed: dict = {}
+
+    def walk(old, new, path):
+        if isinstance(old, dict) and isinstance(new, dict):
+            for key in old:
+                child = f"{path}.{key}" if path else key
+                if key not in new:
+                    removed[child] = old[key]
+                else:
+                    walk(old[key], new[key], child)
+            for key in new:
+                if key not in old:
+                    child = f"{path}.{key}" if path else key
+                    added[child] = new[key]
+        elif old != new:
+            changed[path] = [old, new]
+
+    walk(a, b, "")
+    return {"added": added, "removed": removed, "changed": changed}
+
+
 def detect_format_from_file(path: str) -> str:
     """Safely detects image format from file magic bytes."""
     try:
