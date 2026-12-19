@@ -7,6 +7,7 @@ class HondaMoveFile(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_MoveFile",
+            is_output_node=True,
             display_name="📂 Move File",
             category="⚡️ Honda Nodes/📂 File System",
             description="Moves a file to a new destination.",

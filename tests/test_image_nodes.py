@@ -334,3 +334,25 @@ def test_save_image_source_metadata_into_jpg(honda, unbox, tmp_path):
     assert vals[2].endswith(".jpg")
     dumped = json.dumps(ime.read_metadata(vals[2]))
     assert "HondaTest" in dumped
+
+
+def test_load_image_fingerprint_tracks_file(honda, unbox, comfy_dirs):
+    path = make_png(os.path.join(comfy_dirs.get_input_directory(), "fp.png"), size=(8, 8))
+    cls = mod("nodes.image.load_image").HondaLoadImage
+    fp1 = cls.fingerprint_inputs("fp.png")
+    assert cls.fingerprint_inputs("fp.png") == fp1
+    # override path fingerprints the override file itself
+    assert cls.fingerprint_inputs("", path) == cls.fingerprint_inputs("whatever.png", path)
+    # content change (different size) busts the fingerprint
+    make_png(path, size=(16, 8))
+    assert cls.fingerprint_inputs("fp.png") != fp1
+    # missing files produce a stable sentinel (execute() raises as before)
+    assert cls.fingerprint_inputs("missing_fp.png") == cls.fingerprint_inputs("missing_fp.png")
+
+
+def test_watermark_tiny_scale_does_not_crash(honda, unbox):
+    base = Image.new("RGB", (32, 32), (10, 20, 30))
+    red = Image.new("RGBA", (16, 16), (255, 0, 0, 255))
+    out = wm_mod.apply_watermark(base, {"type": "image", "image": red, "opacity": 1.0,
+                                        "scale": 0.001, "position": "center", "margin": 0})
+    assert out.size == (32, 32)

@@ -50,8 +50,9 @@ def test_array_includes(honda, unbox):
     assert unbox(cls.execute("a\nB\nc", "B", True, True)) == (True,)
     assert unbox(cls.execute("a\nB\nc", "b", True, True)) == (False,)
     assert unbox(cls.execute("a\nB\nc", "b", False, True)) == (True,)
-    # characterization: the searched value itself is not trimmed
-    assert unbox(cls.execute("a\nb", " b", True, True)) == (False,)
+    # trim_items also trims the searched value (audit cleanup)
+    assert unbox(cls.execute("a\nb", " b", True, True)) == (True,)
+    assert unbox(cls.execute("a\nb", " b", True, False)) == (False,)
 
 
 def test_array_is_empty_and_length(honda, unbox):

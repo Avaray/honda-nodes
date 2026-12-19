@@ -3,6 +3,8 @@ import os
 
 from comfy_api.latest import io
 
+from .format_translation import file_signature
+
 try:
     import ime
 except ImportError:
@@ -32,6 +34,10 @@ class HondaExtractMetadata(io.ComfyNode):
                 io.String.Output(display_name="Info"),
             ],
         )
+
+    @classmethod
+    def fingerprint_inputs(cls, file_path: str = "", **kwargs) -> str:
+        return file_signature(file_path or "")
 
     @classmethod
     def execute(cls, file_path: str, **kwargs) -> io.NodeOutput:

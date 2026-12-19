@@ -6,6 +6,7 @@ class HondaRenameFile(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_RenameFile",
+            is_output_node=True,
             display_name="📂 Rename File",
             category="⚡️ Honda Nodes/📂 File System",
             description="Renames a file in its current directory.",

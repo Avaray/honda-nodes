@@ -21,6 +21,7 @@ class HondaWriteMetadata(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_WriteMetadata",
+            is_output_node=True,
             display_name="🏷️ Write Metadata",
             category="⚡️ Honda Nodes/🏷️ Metadata",
             description=(

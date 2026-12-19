@@ -31,13 +31,19 @@ class HondaFileHash(io.ComfyNode):
         )
 
     @classmethod
+    def fingerprint_inputs(cls, path: str = "", **kwargs) -> str:
+        from ..metadata.format_translation import file_signature
+
+        return file_signature(path or "")
+
+    @classmethod
     def execute(cls, path: str, algorithm: str) -> io.NodeOutput:
         path = (path or "").strip()
         if not path or not os.path.isfile(path):
             raise RuntimeError(f"File not found: {path}")
 
         if algorithm == "MD5":
-            h = hashlib.md5()
+            h = hashlib.md5(usedforsecurity=False)
         else:
             h = hashlib.sha256()
             

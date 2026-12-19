@@ -94,8 +94,8 @@ def apply_watermark(img: Image.Image, wm: dict) -> Image.Image:
         wm_img: Image.Image = wm["image"].convert("RGBA")
         scale = float(wm.get("scale", 1.0))
         if scale != 1.0:
-            new_w = int(wm_img.width * scale)
-            new_h = int(wm_img.height * scale)
+            new_w = max(1, int(wm_img.width * scale))
+            new_h = max(1, int(wm_img.height * scale))
             wm_img = wm_img.resize((new_w, new_h), Image.LANCZOS)
         # Apply opacity to alpha channel
         r, g, b, a = wm_img.split()

@@ -61,7 +61,9 @@ def concatenate_texts(
             t = t.strip()
             
         if replace_whitespaces_with != " ":
-            t = re.sub(r'\s+', replace_whitespaces_with, t)
+            # lambda replacement: the configured string is literal text,
+            # backslash sequences must not be read as group references
+            t = re.sub(r'\s+', lambda _m: replace_whitespaces_with, t)
         elif trim_whitespaces:
             t = re.sub(r'\s+', ' ', t)
             

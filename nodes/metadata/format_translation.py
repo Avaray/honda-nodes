@@ -203,6 +203,25 @@ def flatten_metadata(data, prefix: str = "") -> dict:
     return flat
 
 
+def file_signature(path: str) -> str:
+    """State fingerprint of a file for node fingerprint_inputs hooks.
+
+    Hashes path+size+mtime; a stable sentinel is returned for empty or
+    missing paths so execute() can raise its usual errors afterwards.
+    """
+    import hashlib
+    import os
+
+    path = (path or "").strip()
+    if not path:
+        return "empty"
+    try:
+        st = os.stat(path)
+        return hashlib.sha256(f"{path}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()
+    except OSError:
+        return f"missing:{path}"
+
+
 def detect_format_from_file(path: str) -> str:
     """Safely detects image format from file magic bytes."""
     try:

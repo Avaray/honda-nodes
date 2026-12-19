@@ -6,6 +6,7 @@ class HondaDeleteFile(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_DeleteFile",
+            is_output_node=True,
             display_name="📂 Delete File",
             category="⚡️ Honda Nodes/📂 File System",
             description="Deletes a file.",

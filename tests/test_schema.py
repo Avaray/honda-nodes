@@ -45,3 +45,17 @@ def test_schema_inputs_match_execute_signatures(honda):
             if name not in input_ids and params[name].default is inspect.Parameter.empty:
                 problems.append(f"{cls.__name__}: required execute() param {name!r} not in schema")
     assert problems == []
+
+
+def test_mutating_nodes_are_output_nodes(honda):
+    # Decided in audit follow-up: fs mutators + Write Metadata must run even
+    # when their output is not connected downstream (ComfyUI pruning).
+    by_id = {}
+    for cls in _node_classes(honda):
+        by_id[cls.define_schema().kwargs["node_id"]] = cls
+    for nid in (
+        "Honda_CreateDirectory", "Honda_DeleteDirectory", "Honda_DeleteFile",
+        "Honda_MoveFile", "Honda_RenameFile", "Honda_WriteMetadata",
+    ):
+        schema = by_id[nid].define_schema()
+        assert schema.kwargs.get("is_output_node") is True, nid

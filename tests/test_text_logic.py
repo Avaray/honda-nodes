@@ -264,3 +264,9 @@ def test_text_match_fuzzy_full_and_case(honda, unbox):
     assert unbox(cls.execute("hello", "helo", False, False, True, True, 80)) == (True, "hello")
     assert unbox(cls.execute("HELLO", "helo", False, True, True, True, 80)) == (True, "HELLO")
     assert unbox(cls.execute("hello", "xyz", False, False, True, True, 80)) == (False, "")
+
+
+def test_concatenate_replace_string_is_literal():
+    # backslash sequences in the replacement must not be read as group refs
+    out = logic.concatenate_texts(["a b"], "_", logic.CASE_KEEP, replace_whitespaces_with=r"\\1")
+    assert out == r"a\\1b"

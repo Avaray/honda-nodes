@@ -77,6 +77,7 @@ class HondaArrayIncludes(io.ComfyNode):
         items = array.split("\n")
         if trim_items:
             items = [item.strip() for item in items]
+            value = value.strip()
 
         if use_fuzzy:
             try:

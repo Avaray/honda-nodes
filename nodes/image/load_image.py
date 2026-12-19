@@ -53,6 +53,18 @@ class HondaLoadImage(io.ComfyNode):
         )
 
     @classmethod
+    def fingerprint_inputs(cls, image_file: str = "", path_override: str = "", **kwargs) -> str:
+        # Re-run when the underlying file changes on disk (same path).
+        from ..metadata.format_translation import file_signature
+
+        override = (path_override or "").strip()
+        if override:
+            return file_signature(override)
+        name = (image_file or "").strip()
+        target = folder_paths.get_annotated_filepath(name) if name else ""
+        return file_signature(target)
+
+    @classmethod
     def execute(
         cls,
         image_file: str,

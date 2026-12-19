@@ -6,6 +6,7 @@ class HondaDeleteDirectory(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_DeleteDirectory",
+            is_output_node=True,
             display_name="📂 Delete Directory",
             category="⚡️ Honda Nodes/📂 File System",
             description="Deletes a directory and all its contents.",

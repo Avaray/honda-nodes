@@ -23,6 +23,12 @@ class HondaReadFile(io.ComfyNode):
         )
 
     @classmethod
+    def fingerprint_inputs(cls, file_path: str = "", **kwargs) -> str:
+        from ..metadata.format_translation import file_signature
+
+        return file_signature(file_path or "")
+
+    @classmethod
     def execute(cls, file_path: str) -> io.NodeOutput:
         file_path = (file_path or "").strip()
         if not file_path:

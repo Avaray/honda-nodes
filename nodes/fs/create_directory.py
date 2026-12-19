@@ -6,6 +6,7 @@ class HondaCreateDirectory(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_CreateDirectory",
+            is_output_node=True,
             display_name="📂 Create Directory",
             category="⚡️ Honda Nodes/📂 File System",
             description="Creates a directory.",

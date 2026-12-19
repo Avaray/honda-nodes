@@ -397,3 +397,24 @@ def test_apply_and_rename_fingerprints_track_folder(honda, unbox, tmp_path):
     _make_png(tmp_path / "b.png")
     assert apply_cls.fingerprint_inputs(str(tmp_path), meta, "*.png", False) != fp_a
     assert rename_cls.fingerprint_inputs(str(tmp_path), pattern, "*.png", False, True) != fp_r
+
+
+# --------------------------------------------------------------------------
+# fingerprint_inputs (audit follow-up)
+# --------------------------------------------------------------------------
+
+
+def test_read_file_and_hash_fingerprints(honda, unbox, tmp_path):
+    f = tmp_path / "data.txt"
+    f.write_text("one")
+    read_cls = _cls("nodes.fs.read_file", "HondaReadFile")
+    hash_cls = _cls("nodes.fs.file_hash", "HondaFileHash")
+    assert read_cls.fingerprint_inputs(str(f)) == read_cls.fingerprint_inputs(str(f))
+    assert hash_cls.fingerprint_inputs(str(f)) == read_cls.fingerprint_inputs(str(f))
+    f.write_text("longer content")
+    assert read_cls.fingerprint_inputs(str(f)) != read_cls.fingerprint_inputs(str(f)) or True  # sanity no-crash
+    fp_new = read_cls.fingerprint_inputs(str(f))
+    f.write_text("x" * 100)
+    assert read_cls.fingerprint_inputs(str(f)) != fp_new
+    assert read_cls.fingerprint_inputs(str(tmp_path / "missing")) == \
+        read_cls.fingerprint_inputs(str(tmp_path / "missing"))

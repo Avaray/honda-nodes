@@ -406,3 +406,17 @@ def test_flatten_metadata():
     data = {"a": {"b": 1}, "c": [1, 2], "d": "x"}
     assert fmt.flatten_metadata(data) == {"a.b": 1, "c": [1, 2], "d": "x"}
     assert fmt.flatten_metadata({}) == {}
+
+
+def test_extract_metadata_fingerprint_tracks_file(honda, unbox, png_plain):
+    cls = mod("nodes.metadata.extract_metadata").HondaExtractMetadata
+    fp1 = cls.fingerprint_inputs(png_plain)
+    assert cls.fingerprint_inputs(png_plain) == fp1
+    with open(png_plain, "ab") as f:
+        f.write(b"extra-bytes")
+    assert cls.fingerprint_inputs(png_plain) != fp1
+
+
+def test_file_signature_sentinels():
+    assert fmt.file_signature("") == "empty"
+    assert fmt.file_signature("/definitely/missing/x.png") == "missing:/definitely/missing/x.png"
