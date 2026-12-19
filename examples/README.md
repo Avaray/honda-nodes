@@ -81,3 +81,18 @@ names built from each file's own metadata.
 - Turn Dry Run off and queue again to apply. Pattern placeholders:
   `{counter}`, `{name}`, `{ext}`, `{parent}` and dot-notation metadata
   paths such as `{custom.PngText.Client}`.
+
+## 8. Download a model set — [`08-download-krea2-models.json`](08-download-krea2-models.json)
+
+Fetch a whole bundle (the Krea 2 set: diffusion model, VAE and two
+LoRAs, ~17 GB total) into the right ComfyUI folders.
+
+- Open the workflow and use the node's own UI: **check** each URL, then
+  **download** item by item. Progress, cancel and resume are per item;
+  `Queue` does nothing by design — downloads run from the node itself.
+- Targets are ComfyUI-relative (`models/diffusion_models`, `models/vae`,
+  `models/loras`) and every item carries its SHA-256 from Hugging Face
+  metadata, so a corrupted download is flagged instead of silently
+  producing bad weights.
+- All four repos are public; the CivitAI/HF token fields stay empty.
+  Watch your disk space before starting the 16 GB checkpoint.
