@@ -44,5 +44,5 @@ class HondaPrintToConsole(io.ComfyNode):
         return io.NodeOutput()
 
     @classmethod
-    def IS_CHANGED(cls, **kwargs):
+    def fingerprint_inputs(cls, **kwargs):
         return float("nan")
