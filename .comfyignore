@@ -6,6 +6,7 @@ bin/
 
 # Developer notes and internal docs
 docs/
+tests/workflows/
 
 # Debug / prototype scripts
 scratch/

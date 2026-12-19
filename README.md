@@ -60,7 +60,7 @@ pytest tests
 Note the explicit `tests` argument: `pytest.ini` lives in `tests/` so that
 pytest does not try to import the pack's top-level `__init__.py` as a
 regular package module. A visual audit workflow covering every node is in
-[`examples/honda-nodes-audit-tests.json`](examples/honda-nodes-audit-tests.json).
+[`tests/workflows/honda-nodes-audit-tests.json`](tests/workflows/honda-nodes-audit-tests.json).
 
 ## 📝 License
 
