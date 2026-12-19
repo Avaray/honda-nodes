@@ -36,10 +36,10 @@ This package is officially available in the [ComfyUI Registry](https://registry.
     git clone --depth 1 https://github.com/Avaray/honda-nodes.git
     ```
 
-2. Install the Python dependencies (`jq` bindings and the `ime` binary, published as `image-metadata-editor`) with your ComfyUI Python environment:
+2. Install the Python dependencies (`jq` bindings and the `ime` Python module, published as `image-metadata-editor-py`) with your ComfyUI Python environment:
 
    ```bash
-   ..\..\..\python_embeded\python.exe -m pip install jq image-metadata-editor
+   ..\..\..\python_embeded\python.exe -m pip install jq image-metadata-editor-py
    ```
 
 3. Restart ComfyUI.

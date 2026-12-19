@@ -1,8 +1,12 @@
+import json
 import os
-import shutil
-import subprocess
-import sys
+
 from comfy_api.latest import io
+
+try:
+    import ime
+except ImportError:
+    ime = None
 
 class HondaExtractMetadata(io.ComfyNode):
     @classmethod
@@ -11,7 +15,7 @@ class HondaExtractMetadata(io.ComfyNode):
             node_id="Honda_ExtractMetadata",
             display_name="🏷️ Extract Metadata",
             category="⚡️ Honda Nodes/🏷️ Metadata",
-            description="Extracts metadata from image and video files using the 'ime' CLI tool.",
+            description="Extracts metadata from image and video files using the 'ime' Python module.",
             # Output node: runs even when nothing is connected to "Output",
             # so the in-node preview always works.
             is_output_node=True,
@@ -37,41 +41,18 @@ class HondaExtractMetadata(io.ComfyNode):
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"File not found: {file_path}")
 
-        # Find the 'ime' executable
-        ime_path = shutil.which("ime")
-        
-        # Also check local 'bin' folder in the extension directory
-        if not ime_path:
-            # Go up from nodes/metadata/extract_metadata.py -> nodes/metadata -> nodes -> honda-nodes
-            current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            local_bin = os.path.join(current_dir, "bin")
-            ime_exe = "ime.exe" if os.name == "nt" else "ime"
-            local_ime = os.path.join(local_bin, ime_exe)
-            if os.path.exists(local_ime):
-                ime_path = local_ime
-
-            if not ime_path:
-                env_dir = os.path.dirname(sys.executable)
-                for candidate in (os.path.join(env_dir, "Scripts", ime_exe), os.path.join(env_dir, ime_exe)):
-                    if os.path.exists(candidate):
-                        ime_path = candidate
-                        break
-
-        if not ime_path:
+        if ime is None:
             raise FileNotFoundError(
-                "The 'ime' CLI tool was not found. Install the 'image-metadata-editor' pip package into your ComfyUI Python "
-                "environment, or download ime from its repository and either add it to your PATH or place the executable "
-                "in a 'bin' folder inside the honda-nodes extension directory."
+                "The 'ime' Python module was not found. Install the 'image-metadata-editor-py' pip package into your ComfyUI Python "
+                "environment."
             )
 
-        cmd = [ime_path, file_path]
-
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, check=True, encoding='utf-8', errors='replace')
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Error executing ime (exit code {e.returncode}): {e.stderr or e.stdout or str(e)}")
+            metadata = ime.read_metadata(file_path)
+        except (RuntimeError, ValueError) as e:
+            raise RuntimeError(f"Error executing ime: {e}")
 
-        text = result.stdout.strip()
+        text = json.dumps(metadata, indent=2, ensure_ascii=False)
 
         # The frontend (extract_metadata.js) reads these keys in onExecuted():
         #   resolved_path  -> the path this run actually used (also when it came from a link)

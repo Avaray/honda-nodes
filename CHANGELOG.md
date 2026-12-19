@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- **Metadata backend — Python module instead of CLI binary**: Extract/Write Metadata, Load Image, and Save Image now use the `ime` Python module (`image-metadata-editor-py` on PyPI, imported as `ime`) instead of shelling out to the `ime` executable. The pip dependency changed accordingly (`image-metadata-editor` → `image-metadata-editor-py>=2.3.2`); no binary discovery is needed anymore.
 
 ## [1.2.0] - 2026-10-07
 ### Added

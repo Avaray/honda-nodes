@@ -1,8 +1,5 @@
+import json
 import os
-import shutil
-import subprocess
-import sys
-import tempfile
 import torch
 import numpy as np
 from PIL import Image
@@ -13,27 +10,10 @@ from comfy_api.latest import io, ui
 from ..metadata.format_translation import sanitize_for_ime
 from .watermark import HondaWatermark, apply_watermark
 
-
-def _find_ime() -> str | None:
-    ime_path = shutil.which("ime")
-    if ime_path:
-        return ime_path
-
-    current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    local_bin = os.path.join(current_dir, "bin")
-    ime_exe = "ime.exe" if os.name == "nt" else "ime"
-    local_ime = os.path.join(local_bin, ime_exe)
-    if os.path.exists(local_ime):
-        return local_ime
-
-    # Fallback: `ime` installed as the `image-metadata-editor` pip package
-    # lands next to the interpreter (Scripts/ on Windows, bin/ on POSIX).
-    env_dir = os.path.dirname(sys.executable)
-    for candidate in (os.path.join(env_dir, "Scripts", ime_exe), os.path.join(env_dir, ime_exe)):
-        if os.path.exists(candidate):
-            return candidate
-
-    return None
+try:
+    import ime
+except ImportError:
+    ime = None
 
 
 class HondaSaveImage(io.ComfyNode):
@@ -195,29 +175,15 @@ class HondaSaveImage(io.ComfyNode):
                     if not webp_path:
                         webp_path = full_path
 
-                # Inject metadata via ime using a temp file
+                # Inject metadata via the ime Python module
                 if clean_meta:
-                    ime_path = _find_ime()
-                    if ime_path:
-                        tmp_path = None
+                    if ime is not None:
                         try:
-                            with tempfile.NamedTemporaryFile(
-                                mode="w", suffix=".json", encoding="utf-8", delete=False
-                            ) as tmp:
-                                tmp.write(clean_meta)
-                                tmp_path = tmp.name
-                            cmd = [ime_path, full_path, "--set", f"@{tmp_path}"]
-                            subprocess.run(
-                                cmd, capture_output=True, text=True, check=True,
-                                encoding="utf-8", errors="replace",
-                            )
-                        except subprocess.CalledProcessError as e:
-                            print(f"[HondaSaveImage] Warning: Failed to inject metadata: {e.stderr or e.stdout or str(e)}")
-                        finally:
-                            if tmp_path and os.path.exists(tmp_path):
-                                os.unlink(tmp_path)
+                            ime.set_metadata(full_path, json.loads(clean_meta))
+                        except (RuntimeError, ValueError) as e:
+                            print(f"[HondaSaveImage] Warning: Failed to inject metadata: {e}")
                     else:
-                        print("[HondaSaveImage] Warning: 'ime' CLI not found. Skipping metadata injection.")
+                        print("[HondaSaveImage] Warning: 'ime' module not found. Skipping metadata injection.")
 
                 all_paths.append(full_path)
 

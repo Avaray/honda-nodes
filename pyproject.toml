@@ -7,7 +7,7 @@ requires-python = ">=3.9"
 dependencies = [
     "comfyui-frontend-package>=1.50.0",
     "jq>=1.10",
-    "image-metadata-editor>=2.1.0"
+    "image-metadata-editor-py>=2.3.2"
 ]
 classifiers = [
     "Operating System :: Microsoft :: Windows",
@@ -17,7 +17,7 @@ classifiers = [
 
 [project.urls]
 Repository = "https://github.com/Avaray/honda-nodes"
-Homepage = "https://dav.one/image-metadata-editor/"
+Homepage = "https://dav.one/ime/"
 
 [tool.comfy]
 PublisherId = "avaray"

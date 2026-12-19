@@ -1,8 +1,8 @@
+import json
 import os
+
 import folder_paths
 import shutil
-import subprocess
-import sys
 import numpy as np
 import torch
 from PIL import Image, ImageOps
@@ -11,6 +11,11 @@ from comfy_api.latest import io, ui
 from nodes import LoadImage
 
 from ..metadata.format_translation import detect_format_from_file
+
+try:
+    import ime
+except ImportError:
+    ime = None
 
 class HondaLoadImage(io.ComfyNode):
     @classmethod
@@ -79,32 +84,14 @@ class HondaLoadImage(io.ComfyNode):
 
         img_format = detect_format_from_file(image_path)
 
-        ime_path = shutil.which("ime")
-        if not ime_path:
-            current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            local_bin = os.path.join(current_dir, "bin")
-            ime_exe = "ime.exe" if os.name == "nt" else "ime"
-            local_ime = os.path.join(local_bin, ime_exe)
-            if os.path.exists(local_ime):
-                ime_path = local_ime
-
-            if not ime_path:
-                env_dir = os.path.dirname(sys.executable)
-                for candidate in (os.path.join(env_dir, "Scripts", ime_exe), os.path.join(env_dir, ime_exe)):
-                    if os.path.exists(candidate):
-                        ime_path = candidate
-                        break
-
         metadata_text = ""
-        if ime_path and os.path.exists(image_path):
-            cmd = [ime_path, image_path]
+        if ime is not None and os.path.exists(image_path):
             try:
-                result = subprocess.run(cmd, capture_output=True, text=True, check=True, encoding="utf-8", errors="replace")
-                metadata_text = result.stdout.strip()
-            except subprocess.CalledProcessError as e:
-                print(f"[Honda Nodes] Warning: Failed to extract metadata with ime: {e.stderr or e.stdout or str(e)}")
-        elif not ime_path:
-            print("[Honda Nodes] Warning: 'ime' CLI not found. Skipping metadata extraction.")
+                metadata_text = json.dumps(ime.read_metadata(image_path), indent=2, ensure_ascii=False)
+            except (RuntimeError, ValueError) as e:
+                print(f"[Honda Nodes] Warning: Failed to extract metadata with ime: {e}")
+        elif ime is None:
+            print("[Honda Nodes] Warning: 'ime' module not found. Skipping metadata extraction.")
 
         # Use a custom key so ComfyUI doesn't render a native preview below the node.
         # Our JS "executed" handler picks this up and updates the DOM widget instead.
