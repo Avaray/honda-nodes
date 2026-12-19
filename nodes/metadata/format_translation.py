@@ -191,6 +191,18 @@ def diff_metadata(a, b) -> dict:
     return {"added": added, "removed": removed, "changed": changed}
 
 
+def flatten_metadata(data, prefix: str = "") -> dict:
+    """Flatten nested metadata into dot-notation paths -> leaf values."""
+    flat: dict = {}
+    if isinstance(data, dict):
+        for key, value in data.items():
+            child = f"{prefix}.{key}" if prefix else str(key)
+            flat.update(flatten_metadata(value, child))
+    else:
+        flat[prefix] = data
+    return flat
+
+
 def detect_format_from_file(path: str) -> str:
     """Safely detects image format from file magic bytes."""
     try:

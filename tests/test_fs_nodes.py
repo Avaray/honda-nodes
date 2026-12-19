@@ -6,6 +6,7 @@ so behavior changes are deliberate and visible in review.
 """
 
 import hashlib
+import json
 import os
 
 import pytest
@@ -229,3 +230,151 @@ def test_list_files_json_format(honda, unbox, tree):
     assert _json.loads(out) == [os.path.join(str(tree), "a.txt")]
     out = unbox(cls.execute(str(tree), True, -1, "*.txt", "JSON"))[0]
     assert len(_json.loads(out)) == 3
+
+
+# --------------------------------------------------------------------------
+# Watch Folder (added later)
+# --------------------------------------------------------------------------
+
+
+def test_watch_folder_execute_listing(honda, unbox, tmp_path):
+    (tmp_path / "b.txt").write_text("b")
+    (tmp_path / "a.txt").write_text("a")
+    (tmp_path / "c.png").write_text("c")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "d.txt").write_text("d")
+    cls = _cls("nodes.fs.watch_folder", "HondaWatchFolder")
+    files, count = unbox(cls.execute(str(tmp_path), "*.txt", False))
+    assert count == 2
+    assert files.splitlines() == [os.path.join(str(tmp_path), "a.txt"),
+                                  os.path.join(str(tmp_path), "b.txt")]
+    files, count = unbox(cls.execute(str(tmp_path), "*.txt", True))
+    assert count == 3
+    assert unbox(cls.execute(str(tmp_path / "missing"), "*", False)) == ("", 0)
+
+
+def test_watch_folder_fingerprint_changes(honda, unbox, tmp_path):
+    f = tmp_path / "a.txt"
+    f.write_text("a")
+    cls = _cls("nodes.fs.watch_folder", "HondaWatchFolder")
+    fp1 = cls.fingerprint_inputs(str(tmp_path), "*", False)
+    assert cls.fingerprint_inputs(str(tmp_path), "*", False) == fp1
+    f.write_text("longer content")
+    fp2 = cls.fingerprint_inputs(str(tmp_path), "*", False)
+    assert fp2 != fp1
+    (tmp_path / "b.txt").write_text("b")
+    assert cls.fingerprint_inputs(str(tmp_path), "*", False) != fp2
+
+
+# --------------------------------------------------------------------------
+# Apply Metadata to Folder (added later)
+# --------------------------------------------------------------------------
+
+
+def _make_png(path):
+    from PIL import Image
+
+    Image.new("RGB", (8, 8)).save(path)
+    return str(path)
+
+
+def test_apply_metadata_to_folder(honda, unbox, tmp_path):
+    import ime
+
+    d = tmp_path / "imgs"
+    d.mkdir()
+    p1 = _make_png(d / "1.png")
+    p2 = _make_png(d / "2.png")
+    txt = d / "note.txt"
+    txt.write_text("hi")
+    cls = _cls("nodes.fs.apply_metadata_to_folder", "HondaApplyMetadataToFolder")
+    meta = '{"custom": {"PngText": {"Batch": "yes"}}}'
+    report_s, count = unbox(cls.execute(str(d), meta, "*.png", False))
+    report = json.loads(report_s)
+    assert count == 2
+    assert report["applied"] == sorted([p1, p2])
+    assert report["errors"] == []
+    assert ime.read_metadata(p1)["custom"]["PngText"]["Batch"] == "yes"
+    assert ime.read_metadata(p2)["custom"]["PngText"]["Batch"] == "yes"
+
+
+def test_apply_metadata_to_folder_recursive_and_errors(honda, unbox, tmp_path):
+    import ime  # noqa: F401
+
+    d = tmp_path / "imgs"
+    (d / "sub").mkdir(parents=True)
+    _make_png(d / "a.png")
+    _make_png(d / "sub" / "b.png")
+    (d / "bad.png").write_text("not a png")
+    cls = _cls("nodes.fs.apply_metadata_to_folder", "HondaApplyMetadataToFolder")
+    meta = '{"custom": {"PngText": {"Batch": "yes"}}}'
+    report_s, count = unbox(cls.execute(str(d), meta, "*.png", True))
+    report = json.loads(report_s)
+    assert count == 2
+    assert len(report["errors"]) == 1
+    assert report["errors"][0]["file"].endswith("bad.png")
+
+
+def test_apply_metadata_to_folder_validation(honda, unbox, tmp_path):
+    cls = _cls("nodes.fs.apply_metadata_to_folder", "HondaApplyMetadataToFolder")
+    with pytest.raises(ValueError):
+        cls.execute(str(tmp_path), "not json")
+    with pytest.raises(ValueError):
+        cls.execute(str(tmp_path), "{}")
+    with pytest.raises(FileNotFoundError):
+        cls.execute(str(tmp_path / "missing"), '{"a": 1}')
+
+
+# --------------------------------------------------------------------------
+# Rename by Metadata (added later)
+# --------------------------------------------------------------------------
+
+
+def _png_with(path, chunks):
+    from PIL import Image, PngImagePlugin
+
+    info = PngImagePlugin.PngInfo()
+    for k, v in chunks.items():
+        info.add_text(k, v)
+    Image.new("RGB", (8, 8)).save(path, pnginfo=info)
+    return str(path)
+
+
+def test_rename_by_metadata(honda, unbox, tmp_path):
+    _png_with(tmp_path / "photo.png", {"HondaTest": "yes"})
+    cls = _cls("nodes.fs.rename_by_metadata", "HondaRenameByMetadata")
+    report_s, count = unbox(cls.execute(
+        str(tmp_path), "{custom.PngText.HondaTest}_{counter}.{ext}", "*.png", False, False))
+    report = json.loads(report_s)
+    assert count == 1
+    target = tmp_path / "yes_1.png"
+    assert target.exists()
+    assert report["renamed"][0]["to"] == str(target)
+    assert report["errors"] == []
+
+
+def test_rename_by_metadata_dry_run_and_missing_placeholder(honda, unbox, tmp_path):
+    _png_with(tmp_path / "photo.png", {"HondaTest": "yes"})
+    cls = _cls("nodes.fs.rename_by_metadata", "HondaRenameByMetadata")
+    report_s, count = unbox(cls.execute(
+        str(tmp_path), "new_{name}.{ext}", "*.png", False, True))
+    assert count == 1
+    assert (tmp_path / "photo.png").exists()  # dry run: unchanged
+    report_s, count = unbox(cls.execute(
+        str(tmp_path), "{custom.PngText.Missing}.{ext}", "*.png", False, False))
+    report = json.loads(report_s)
+    assert count == 0
+    assert "Missing placeholder" in report["errors"][0]["error"]
+
+
+def test_rename_by_metadata_collision_skips(honda, unbox, tmp_path):
+    _png_with(tmp_path / "a.png", {"HondaTest": "yes"})
+    (tmp_path / "yes_1.png").write_text("existing")
+    cls = _cls("nodes.fs.rename_by_metadata", "HondaRenameByMetadata")
+    report_s, count = unbox(cls.execute(
+        str(tmp_path), "{custom.PngText.HondaTest}_{counter}.{ext}", "a.png", False, False))
+    report = json.loads(report_s)
+    assert count == 0
+    assert "already exists" in report["errors"][0]["error"]
+    assert (tmp_path / "a.png").exists()

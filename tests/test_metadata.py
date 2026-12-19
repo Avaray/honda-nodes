@@ -400,3 +400,9 @@ def test_write_metadata_validation_errors(honda, unbox, png_plain, tmp_path):
         cls.execute(png_plain, "[1,2]")
     with pytest.raises(ValueError):
         cls.execute(png_plain, "{}")
+
+
+def test_flatten_metadata():
+    data = {"a": {"b": 1}, "c": [1, 2], "d": "x"}
+    assert fmt.flatten_metadata(data) == {"a.b": 1, "c": [1, 2], "d": "x"}
+    assert fmt.flatten_metadata({}) == {}

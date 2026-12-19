@@ -50,6 +50,9 @@ from .nodes.fs.read_file import HondaReadFile
 from .nodes.fs.path_normalize import HondaPathNormalize
 from .nodes.fs.path_join import HondaPathJoin
 from .nodes.fs.file_hash import HondaFileHash
+from .nodes.fs.watch_folder import HondaWatchFolder
+from .nodes.fs.apply_metadata_to_folder import HondaApplyMetadataToFolder
+from .nodes.fs.rename_by_metadata import HondaRenameByMetadata
 
 # Tools nodes
 from .nodes.tools.download_files import HondaDownloadFiles
@@ -109,6 +112,9 @@ class HondaNodesExtension(ComfyExtension):
             HondaPathNormalize,
             HondaPathJoin,
             HondaFileHash,
+            HondaWatchFolder,
+            HondaApplyMetadataToFolder,
+            HondaRenameByMetadata,
             HondaDownloadFiles,
             HondaPrintToConsole,
             HondaArrayFromText,
