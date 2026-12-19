@@ -9,6 +9,17 @@ dependencies = [
     "jq>=1.10",
     "image-metadata-editor-py>=2.3.2"
 ]
+
+# Test-only extras. torch is intentionally not listed: ComfyUI provides it
+# in production, and CI installs the CPU wheel explicitly (the default PyPI
+# wheel bundles CUDA). Without torch the suite still runs via the fake
+# tensor fallback in tests/conftest.py.
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "Pillow",
+    "numpy",
+]
 classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",

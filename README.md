@@ -44,6 +44,23 @@ This package is officially available in the [ComfyUI Registry](https://registry.
 
 3. Restart ComfyUI.
 
+## 🛠️ Development
+
+Run the unit test suite (no running ComfyUI needed — `tests/conftest.py`
+stubs `comfy_api`, `folder_paths` and friends):
+
+```bash
+pip install pytest Pillow numpy jq image-metadata-editor-py
+# torch is provided by ComfyUI normally; for standalone runs install the CPU wheel:
+# pip install torch --index-url https://download.pytorch.org/whl/cpu
+pytest tests
+```
+
+Note the explicit `tests` argument: `pytest.ini` lives in `tests/` so that
+pytest does not try to import the pack's top-level `__init__.py` as a
+regular package module. A visual audit workflow covering every node is in
+[`examples/honda-nodes-audit-tests.json`](examples/honda-nodes-audit-tests.json).
+
 ## 📝 License
 
 This project is licensed under the [MIT License](LICENSE). 
