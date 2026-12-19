@@ -107,7 +107,7 @@ def apply_watermark(img: Image.Image, wm: dict) -> Image.Image:
         overlay.paste(wm_img, (x, y), wm_img)
 
     elif wm_type == "text":
-        text = wm.get("text", "")
+        text = str(wm.get("text", "")).replace("\\n", "\n")
         if not text:
             return img
         font_name = wm.get("font", "[default]")
