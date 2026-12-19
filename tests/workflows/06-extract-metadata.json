@@ -1,0 +1,229 @@
+{
+ "id": "f79efa9c-be6d-4adb-a5b1-992d00bdfc02",
+ "revision": 0,
+ "last_node_id": 4,
+ "last_link_id": 2,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "MarkdownNote",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    980,
+    190
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "properties": {},
+   "widgets_values": [
+    "## S3-06 — Extract Metadata: panel, Copy, sync ścieżki\n1. **Queue** — panel ma pokazać metadane pliku `honda_test.png` (z Load Image, output Path).\n2. **Copy:** kliknij przycisk Copy w panelu — wynik (JSON) ma trafić do schowka.\n3. **Sync:** widget `file_path` w node ma się nadpisać rozwiązaną absolutną ścieżką pliku (SYNC_PATH_WIDGET).\n4. **Reload:** zapisz workflow, przeładuj stronę, wczytaj ponownie — czy zapisany widget nie psuje się fed linkiem"
+   ],
+   "inputs": [],
+   "outputs": []
+  },
+  {
+   "id": 2,
+   "type": "Honda_LoadImage",
+   "pos": [
+    0,
+    240
+   ],
+   "size": [
+    280,
+    460
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_LoadImage"
+   },
+   "inputs": [
+    {
+     "localized_name": "Image File",
+     "name": "image_file",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "image_file"
+     }
+    },
+    {
+     "localized_name": "Path Override",
+     "name": "path_override",
+     "type": "STRING",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Image",
+     "name": "Image",
+     "type": "IMAGE",
+     "slotIndex": 0,
+     "links": null
+    },
+    {
+     "localized_name": "Metadata",
+     "name": "Metadata",
+     "type": "STRING",
+     "slotIndex": 1,
+     "links": null
+    },
+    {
+     "localized_name": "Path",
+     "name": "Path",
+     "type": "STRING",
+     "slotIndex": 2,
+     "links": [
+      1
+     ]
+    },
+    {
+     "localized_name": "Format",
+     "name": "Format",
+     "type": "STRING",
+     "slotIndex": 3,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    "honda_test.png",
+    "honda_test.png"
+   ],
+   "title": "Load Image (źródło ścieżki)"
+  },
+  {
+   "id": 3,
+   "type": "Honda_ExtractMetadata",
+   "pos": [
+    420,
+    240
+   ],
+   "size": [
+    480,
+    420
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_ExtractMetadata"
+   },
+   "inputs": [
+    {
+     "localized_name": "File Path",
+     "name": "file_path",
+     "type": "STRING",
+     "link": 1,
+     "widget": {
+      "name": "file_path"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      2
+     ]
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Extract Metadata"
+  },
+  {
+   "id": 4,
+   "type": "Honda_TextPreview",
+   "pos": [
+    1020,
+    240
+   ],
+   "size": [
+    340,
+    200
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text Input",
+     "name": "text_input",
+     "type": "STRING",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text Pass-through",
+     "name": "Text Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Wynik (JSON) -> Text Preview"
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   2,
+   3,
+   0,
+   "STRING"
+  ],
+  [
+   2,
+   3,
+   0,
+   4,
+   0,
+   "STRING"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "S3-06 Extract Metadata: panel/Copy/path sync",
+   "bounding": [
+    -40,
+    -80,
+    1440,
+    840
+   ],
+   "color": "#3f789e",
+   "fontSize": 24,
+   "locked": false,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    40,
+    90
+   ]
+  }
+ },
+ "version": 0.4
+}

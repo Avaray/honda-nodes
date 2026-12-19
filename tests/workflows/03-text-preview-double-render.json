@@ -1,0 +1,318 @@
+{
+ "id": "e936babd-c2be-4485-a759-d2e0a58af527",
+ "revision": 0,
+ "last_node_id": 6,
+ "last_link_id": 3,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "Honda_Text",
+   "pos": [
+    0,
+    180
+   ],
+   "size": [
+    340,
+    160
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_Text"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text",
+     "name": "text",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "text"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      1
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Honda Nodes: single-render check for Text Preview.\nSecond line of text."
+   ],
+   "title": "Tekst źródłowy"
+  },
+  {
+   "id": 2,
+   "type": "Honda_TextPreview",
+   "pos": [
+    460,
+    180
+   ],
+   "size": [
+    340,
+    200
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text Input",
+     "name": "text_input",
+     "type": "STRING",
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text Pass-through",
+     "name": "Text Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Text Preview #1 — jeden textarea?"
+  },
+  {
+   "id": 3,
+   "type": "Honda_Text",
+   "pos": [
+    0,
+    480
+   ],
+   "size": [
+    340,
+    200
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_Text"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text",
+     "name": "text",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "text"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      2
+     ]
+    }
+   ],
+   "widgets_values": [
+    "{\"user\": {\"name\": \"Ada\", \"role\": \"admin\"}, \"active\": true}"
+   ],
+   "title": "JSON źródłowy"
+  },
+  {
+   "id": 4,
+   "type": "Honda_JSONGetValue",
+   "pos": [
+    460,
+    480
+   ],
+   "size": [
+    340,
+    240
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_JSONGetValue"
+   },
+   "inputs": [
+    {
+     "localized_name": "JSON Data",
+     "name": "json_data",
+     "type": "STRING",
+     "link": 2
+    },
+    {
+     "localized_name": "jq Filter",
+     "name": "jq_filter",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "jq_filter"
+     }
+    },
+    {
+     "localized_name": "Raw Output (-r)",
+     "name": "raw_output",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "raw_output"
+     }
+    },
+    {
+     "localized_name": "Default Value",
+     "name": "default_value",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "default_value"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Result",
+     "name": "Result",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "widgets_values": [
+    ".user.name",
+    true,
+    ""
+   ],
+   "title": "JSON Get Value (.user.name)"
+  },
+  {
+   "id": 5,
+   "type": "Honda_TextPreview",
+   "pos": [
+    920,
+    480
+   ],
+   "size": [
+    340,
+    200
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_TextPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text Input",
+     "name": "text_input",
+     "type": "STRING",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Text Pass-through",
+     "name": "Text Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Text Preview #2 (oczekiwane: Ada)"
+  },
+  {
+   "id": 6,
+   "type": "MarkdownNote",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    900,
+    140
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "properties": {},
+   "widgets_values": [
+    "## S3-03 — podwójne renderowanie?\nTest (AUDYT sekcja 3 + pkt 6): własny textarea (Honda) vs wbudowany preview frontendu.\n- **Text Preview #1/#2:** czy podgląd występuje tylko raz (własny widget), czy frontend dokłada drugi, wbudowany?\n- **JSON Get Value:** czy jego wynik też dubluje się we wbudowanym preview?\nQueue: oczekiwany wynik #2 to `Ada`."
+   ],
+   "inputs": [],
+   "outputs": []
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   2,
+   0,
+   "STRING"
+  ],
+  [
+   2,
+   3,
+   0,
+   4,
+   0,
+   "STRING"
+  ],
+  [
+   3,
+   4,
+   0,
+   5,
+   0,
+   "STRING"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "S3-03 Text Preview / JSON Get Value: double render?",
+   "bounding": [
+    -40,
+    -80,
+    1340,
+    860
+   ],
+   "color": "#3f789e",
+   "fontSize": 24,
+   "locked": false,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    40,
+    90
+   ]
+  }
+ },
+ "version": 0.4
+}

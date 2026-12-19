@@ -1,0 +1,309 @@
+{
+ "id": "79cc3159-7144-4d5b-b0ac-6c87f512e67a",
+ "revision": 0,
+ "last_node_id": 5,
+ "last_link_id": 3,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "Honda_LoadImage",
+   "pos": [
+    0,
+    180
+   ],
+   "size": [
+    280,
+    460
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_LoadImage"
+   },
+   "inputs": [
+    {
+     "localized_name": "Image File",
+     "name": "image_file",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "image_file"
+     }
+    },
+    {
+     "localized_name": "Path Override",
+     "name": "path_override",
+     "type": "STRING",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Image",
+     "name": "Image",
+     "type": "IMAGE",
+     "slotIndex": 0,
+     "links": [
+      1
+     ]
+    },
+    {
+     "localized_name": "Metadata",
+     "name": "Metadata",
+     "type": "STRING",
+     "slotIndex": 1,
+     "links": null
+    },
+    {
+     "localized_name": "Path",
+     "name": "Path",
+     "type": "STRING",
+     "slotIndex": 2,
+     "links": null
+    },
+    {
+     "localized_name": "Format",
+     "name": "Format",
+     "type": "STRING",
+     "slotIndex": 3,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    "honda_test.png",
+    "honda_test.png"
+   ],
+   "title": "Load A (honda_test.png)"
+  },
+  {
+   "id": 2,
+   "type": "Honda_LoadImage",
+   "pos": [
+    0,
+    700
+   ],
+   "size": [
+    280,
+    460
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_LoadImage"
+   },
+   "inputs": [
+    {
+     "localized_name": "Image File",
+     "name": "image_file",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "image_file"
+     }
+    },
+    {
+     "localized_name": "Path Override",
+     "name": "path_override",
+     "type": "STRING",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Image",
+     "name": "Image",
+     "type": "IMAGE",
+     "slotIndex": 0,
+     "links": [
+      2
+     ]
+    },
+    {
+     "localized_name": "Metadata",
+     "name": "Metadata",
+     "type": "STRING",
+     "slotIndex": 1,
+     "links": null
+    },
+    {
+     "localized_name": "Path",
+     "name": "Path",
+     "type": "STRING",
+     "slotIndex": 2,
+     "links": null
+    },
+    {
+     "localized_name": "Format",
+     "name": "Format",
+     "type": "STRING",
+     "slotIndex": 3,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    "honda_test_blue.png",
+    "honda_test_blue.png"
+   ],
+   "title": "Load B (honda_test_blue.png = niebieski)"
+  },
+  {
+   "id": 3,
+   "type": "ImageBatch",
+   "pos": [
+    400,
+    420
+   ],
+   "size": [
+    220,
+    90
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "ImageBatch"
+   },
+   "inputs": [
+    {
+     "localized_name": "image1",
+     "name": "image1",
+     "type": "IMAGE",
+     "link": 1
+    },
+    {
+     "localized_name": "image2",
+     "name": "image2",
+     "type": "IMAGE",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "IMAGE",
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "slotIndex": 0,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 4,
+   "type": "Honda_PreviewImage",
+   "pos": [
+    700,
+    420
+   ],
+   "size": [
+    280,
+    400
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_PreviewImage"
+   },
+   "inputs": [
+    {
+     "localized_name": "Images",
+     "name": "images",
+     "type": "IMAGE",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Image",
+     "name": "Image",
+     "type": "IMAGE",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "Preview Image (batch)"
+  },
+  {
+   "id": 5,
+   "type": "MarkdownNote",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    980,
+    170
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "properties": {},
+   "widgets_values": [
+    "## S3-04 — Preview Image z batchem\nBatch = [A: `honda_test.png`, B: niebieski `honda_test_blue.png`].\n1. **Queue** — czy preview pokazuje pierwszą klatkę (A), czy np. obie / ostatnią?\n2. **Odświeżenie:** queue ponownie (nawet bez zmian) — obraz powinien się odświeżyć (cache-busting `t=Date.now()`), a nie zostać stary z cache przeglądarki.\nUwaga: `honda_test_blue.png` został wygenerowany w katalogu `input/` ComfyUI przez builder tych workflow."
+   ],
+   "inputs": [],
+   "outputs": []
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   3,
+   0,
+   "IMAGE"
+  ],
+  [
+   2,
+   2,
+   0,
+   3,
+   1,
+   "IMAGE"
+  ],
+  [
+   3,
+   3,
+   0,
+   4,
+   0,
+   "IMAGE"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "S3-04 Preview Image: batch + refresh",
+   "bounding": [
+    -40,
+    -80,
+    1060,
+    1300
+   ],
+   "color": "#3f789e",
+   "fontSize": 24,
+   "locked": false,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    40,
+    90
+   ]
+  }
+ },
+ "version": 0.4
+}

@@ -1,0 +1,331 @@
+{
+ "id": "5bdc10c2-81c1-4da9-b80c-275575bca675",
+ "revision": 0,
+ "last_node_id": 7,
+ "last_link_id": 3,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "MarkdownNote",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    980,
+    190
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "properties": {},
+   "widgets_values": [
+    "## S3-05 — JSON Preview\nTrzy warianty wejścia: zagnieżdżony obiekt, JSON-string oraz duży JSON (30 kluczy, długie wartości).\n1. **Kolejka** — drzewo buduje się dla każdego node’a.\n2. **Reload:** zapisz workflow, odśwież stronę i wczytaj ponownie, potem Queue — czy drzewo odbudowuje się ze ścieżki `onNodeOutputsUpdated`?\n3. **Truncate:** zaznacz „Limit string length” w toolbarze node’a — wartości >80 znaków mają być przycięte; odznacz — pełne.\n4. Wariant stringowy: pojedynczy string JSON — drzewo na jednym liściu."
+   ],
+   "inputs": [],
+   "outputs": []
+  },
+  {
+   "id": 2,
+   "type": "Honda_Text",
+   "pos": [
+    0,
+    240
+   ],
+   "size": [
+    340,
+    200
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_Text"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text",
+     "name": "text",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "text"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      1
+     ]
+    }
+   ],
+   "widgets_values": [
+    "{\"user\": {\"name\": \"Ada\", \"tags\": [\"a\", \"b\"]}, \"cfg\": {\"debug\": true, \"level\": 3}}"
+   ],
+   "title": "Zagnieżdżony obiekt"
+  },
+  {
+   "id": 3,
+   "type": "Honda_Text",
+   "pos": [
+    0,
+    520
+   ],
+   "size": [
+    340,
+    160
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_Text"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text",
+     "name": "text",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "text"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      2
+     ]
+    }
+   ],
+   "widgets_values": [
+    "\"just a long string value that json preview receives as a JSON string\""
+   ],
+   "title": "JSON string"
+  },
+  {
+   "id": 4,
+   "type": "Honda_Text",
+   "pos": [
+    0,
+    760
+   ],
+   "size": [
+    340,
+    260
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_Text"
+   },
+   "inputs": [
+    {
+     "localized_name": "Text",
+     "name": "text",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "text"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "Output",
+     "name": "Output",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "widgets_values": [
+    "{\n \"key_00\": \"wartość1234567890wartość1234567890\",\n \"key_01\": \"wartość1234567890wartość1234567890\",\n \"key_02\": \"wartość1234567890wartość1234567890\",\n \"key_03\": \"wartość1234567890wartość1234567890\",\n \"key_04\": \"wartość1234567890wartość1234567890\",\n \"key_05\": \"wartość1234567890wartość1234567890\",\n \"key_06\": \"wartość1234567890wartość1234567890\",\n \"key_07\": \"wartość1234567890wartość1234567890\",\n \"key_08\": \"wartość1234567890wartość1234567890\",\n \"key_09\": \"wartość1234567890wartość1234567890\",\n \"key_10\": \"wartość1234567890wartość1234567890\",\n \"key_11\": \"wartość1234567890wartość1234567890\",\n \"key_12\": \"wartość1234567890wartość1234567890\",\n \"key_13\": \"wartość1234567890wartość1234567890\",\n \"key_14\": \"wartość1234567890wartość1234567890\",\n \"key_15\": \"wartość1234567890wartość1234567890\",\n \"key_16\": \"wartość1234567890wartość1234567890\",\n \"key_17\": \"wartość1234567890wartość1234567890\",\n \"key_18\": \"wartość1234567890wartość1234567890\",\n \"key_19\": \"wartość1234567890wartość1234567890\",\n \"key_20\": \"wartość1234567890wartość1234567890\",\n \"key_21\": \"wartość1234567890wartość1234567890\",\n \"key_22\": \"wartość1234567890wartość1234567890\",\n \"key_23\": \"wartość1234567890wartość1234567890\",\n \"key_24\": \"wartość1234567890wartość1234567890\",\n \"key_25\": \"wartość1234567890wartość1234567890\",\n \"key_26\": \"wartość1234567890wartość1234567890\",\n \"key_27\": \"wartość1234567890wartość1234567890\",\n \"key_28\": \"wartość1234567890wartość1234567890\",\n \"key_29\": \"wartość1234567890wartość1234567890\",\n \"nested\": {\n  \"deep\": {\n   \"deeper\": [\n    1,\n    2,\n    3,\n    {\n     \"x\": \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"\n    }\n   ]\n  }\n }\n}"
+   ],
+   "title": "Duży JSON"
+  },
+  {
+   "id": 5,
+   "type": "Honda_JSONPreview",
+   "pos": [
+    460,
+    240
+   ],
+   "size": [
+    380,
+    440
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_JSONPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "JSON Input",
+     "name": "json_input",
+     "type": "STRING",
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "JSON Pass-through",
+     "name": "JSON Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "JSON Preview: obiekt"
+  },
+  {
+   "id": 6,
+   "type": "Honda_JSONPreview",
+   "pos": [
+    460,
+    520
+   ],
+   "size": [
+    380,
+    440
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_JSONPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "JSON Input",
+     "name": "json_input",
+     "type": "STRING",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "JSON Pass-through",
+     "name": "JSON Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "JSON Preview: string"
+  },
+  {
+   "id": 7,
+   "type": "Honda_JSONPreview",
+   "pos": [
+    460,
+    760
+   ],
+   "size": [
+    380,
+    440
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "properties": {
+    "Node name for S&R": "Honda_JSONPreview"
+   },
+   "inputs": [
+    {
+     "localized_name": "JSON Input",
+     "name": "json_input",
+     "type": "STRING",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "localized_name": "JSON Pass-through",
+     "name": "JSON Pass-through",
+     "type": "STRING",
+     "slotIndex": 0,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    ""
+   ],
+   "title": "JSON Preview: duży"
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   0,
+   5,
+   0,
+   "STRING"
+  ],
+  [
+   2,
+   3,
+   0,
+   6,
+   0,
+   "STRING"
+  ],
+  [
+   3,
+   4,
+   0,
+   7,
+   0,
+   "STRING"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "S3-05 JSON Preview: tree after reload, truncate",
+   "bounding": [
+    -40,
+    -80,
+    1060,
+    1340
+   ],
+   "color": "#3f789e",
+   "fontSize": 24,
+   "locked": false,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    40,
+    90
+   ]
+  }
+ },
+ "version": 0.4
+}
