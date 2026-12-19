@@ -39,3 +39,45 @@ You want to know which PNGs live in a folder, and how many.
   the console next to the folder path.
 - Try other filters (`*.txt`), **Recursive**, or feed the newline list
   into your own pipeline.
+
+## 4. Watermark before publishing — [`04-watermark-before-publishing.json`](04-watermark-before-publishing.json)
+
+Put your name (or a logo via the Image Watermark node) on a picture and
+save a JPG ready to post online.
+
+- Pick an image, edit the watermark text/style in **Text Watermark**,
+  and queue. Save Image writes the JPG with the watermark applied and
+  shows it in its preview grid.
+- `Metadata Source Path` is wired to the loaded file, so the published
+  copy keeps the source metadata — disconnect it for a clean copy.
+
+## 5. Convert formats, keep metadata — [`05-convert-formats-keep-metadata.json`](05-convert-formats-keep-metadata.json)
+
+Convert a PNG to JPG + WebP for the web without losing the embedded
+metadata (prompt, author, copyright...).
+
+- Pick a PNG and queue. Save Image writes both copies; the metadata
+  source wiring makes `ime` carry the metadata into every output file.
+- Extract Metadata then reads the **saved JPG** — the preview proves
+  the metadata survived conversion.
+
+## 6. Strip metadata before sharing — [`06-strip-metadata-before-sharing.json`](06-strip-metadata-before-sharing.json)
+
+Publish a clean copy: AI images often leak prompts and software info.
+
+- Pick an image and queue. Save Image writes a copy, Wipe Metadata
+  removes **all** metadata from that copy (the original is untouched),
+  and Extract Metadata shows the empty result as proof.
+- The **Dry Run** toggle on Wipe Metadata validates without changing
+  anything. Contrast with Example 5, which keeps metadata.
+
+## 7. Batch-rename by metadata — [`07-rename-by-metadata.json`](07-rename-by-metadata.json)
+
+Turn meaningless generated filenames (`00001.png`...) into readable
+names built from each file's own metadata.
+
+- Set the folder in **Directory** and queue with **Dry Run on** (the
+  saved default): the preview reports the planned renames.
+- Turn Dry Run off and queue again to apply. Pattern placeholders:
+  `{counter}`, `{name}`, `{ext}`, `{parent}` and dot-notation metadata
+  paths such as `{custom.PngText.Client}`.

@@ -19,7 +19,7 @@ At its core, this project is built around the integrated [IME](https://github.co
 
 ## 🧪 Examples
 
-Three ready-to-run workflows live in [`examples/`](examples/README.md): inspect & tag image metadata (1), clean up a messy comma list (2), and take a folder inventory (3). Each graph carries a note with setup steps.
+Seven ready-to-run workflows live in [`examples/`](examples/README.md): inspect & tag image metadata (1), clean up a messy comma list (2), folder inventory (3), watermark before publishing (4), format conversion keeping metadata (5), stripping metadata before sharing (6), and batch-renaming by metadata (7). Each graph carries a note with setup steps.
 
 ## 📦 Installation
 
