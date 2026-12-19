@@ -7,6 +7,7 @@ Uses the 'ime' CLI tool to inject metadata (key=value pairs) into an image file.
 import os
 import shutil
 import subprocess
+import sys
 from comfy_api.latest import io
 
 
@@ -22,6 +23,13 @@ def _find_ime() -> str | None:
     local_ime = os.path.join(local_bin, ime_exe)
     if os.path.exists(local_ime):
         return local_ime
+
+    # Fallback: `ime` installed as the `image-metadata-editor` pip package
+    # lands next to the interpreter (Scripts/ on Windows, bin/ on POSIX).
+    env_dir = os.path.dirname(sys.executable)
+    for candidate in (os.path.join(env_dir, "Scripts", ime_exe), os.path.join(env_dir, ime_exe)):
+        if os.path.exists(candidate):
+            return candidate
 
     return None
 
@@ -107,8 +115,8 @@ class HondaWriteMetadata(io.ComfyNode):
         ime_path = _find_ime()
         if not ime_path:
             raise FileNotFoundError(
-                "The 'ime' CLI tool was not found in the system PATH or the extension's 'bin' folder. "
-                "Download it and place the executable in your PATH or in the honda-nodes/bin/ folder."
+                "The 'ime' CLI tool was not found. Install the 'image-metadata-editor' pip package into your ComfyUI Python environment, "
+                "or place the executable in your PATH or in the honda-nodes/bin/ folder."
             )
 
         out = (output_path or "").strip()

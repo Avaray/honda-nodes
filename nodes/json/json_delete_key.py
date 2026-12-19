@@ -1,12 +1,12 @@
 """
 "JSON Delete Key" - Schema V3 node definition.
 
-Deletes a key from a JSON object using the 'jq' CLI tool.
+Deletes a key from a JSON object using the 'jq' Python library.
 """
 
-import subprocess
+import json
 from comfy_api.latest import io
-from .utils import find_jq
+from .utils import run_jq
 
 
 class HondaJSONDeleteKey(io.ComfyNode):
@@ -52,28 +52,11 @@ class HondaJSONDeleteKey(io.ComfyNode):
         if not key_path:
             return io.NodeOutput(json_data)
 
-        jq_path = find_jq()
-        if not jq_path:
-            raise FileNotFoundError(
-                "The 'jq' CLI tool was not found in the system PATH or the extension's 'bin' folder."
-            )
-
-        # Build jq command: jq 'del(.key)'
         filter_expr = f"del({key_path})"
-        cmd = [jq_path, filter_expr]
 
         try:
-            result = subprocess.run(
-                cmd,
-                input=json_data,
-                capture_output=True,
-                text=True,
-                check=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            return io.NodeOutput(result.stdout.strip())
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError(
-                f"jq failed (exit code {e.returncode}): {e.stderr or e.stdout or str(e)}"
-            )
+            results = run_jq(filter_expr, json_data)
+            result = results[0] if results else None
+            return io.NodeOutput(json.dumps(result, ensure_ascii=False, indent=2))
+        except Exception as e:
+            raise RuntimeError(f"jq failed: {e}") from e

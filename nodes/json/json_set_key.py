@@ -1,12 +1,12 @@
 """
 "JSON Set Key" - Schema V3 node definition.
 
-Sets or updates a key in a JSON object using the 'jq' CLI tool.
+Sets or updates a key in a JSON object using the 'jq' Python library.
 """
 
-import subprocess
+import json
 from comfy_api.latest import io
-from .utils import find_jq
+from .utils import run_jq
 
 
 class HondaJSONSetKey(io.ComfyNode):
@@ -64,39 +64,15 @@ class HondaJSONSetKey(io.ComfyNode):
 
         value = value or ""
 
-        jq_path = find_jq()
-        if not jq_path:
-            raise FileNotFoundError(
-                "The 'jq' CLI tool was not found in the system PATH or the extension's 'bin' folder."
-            )
-
-        # Build jq command: jq --arg val "value" '.key = $val'
-        # or jq --argjson val '123' '.key = $val'
-        arg_flag = "--argjson" if is_json_value else "--arg"
-        
-        # If is_json_value is True, we must ensure value is valid JSON to pass to --argjson. 
-        # If it's empty, we'll default to "null"
+        # If is_json_value is True, the value is parsed as JSON (defaulting
+        # to null when empty); otherwise it is passed as a plain string.
         if is_json_value and not value.strip():
             value = "null"
-            
-        cmd = [
-            jq_path,
-            arg_flag, "val", value,
-            f"{key_path} = $val"
-        ]
+        parsed_value = json.loads(value) if is_json_value else value
 
         try:
-            result = subprocess.run(
-                cmd,
-                input=json_data,
-                capture_output=True,
-                text=True,
-                check=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            return io.NodeOutput(result.stdout.strip())
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError(
-                f"jq failed (exit code {e.returncode}): {e.stderr or e.stdout or str(e)}"
-            )
+            results = run_jq(f"{key_path} = $val", json_data, args={"val": parsed_value})
+            result = results[0] if results else None
+            return io.NodeOutput(json.dumps(result, ensure_ascii=False, indent=2))
+        except Exception as e:
+            raise RuntimeError(f"jq failed: {e}") from e

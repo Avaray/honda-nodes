@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import torch
 import numpy as np
@@ -24,6 +25,13 @@ def _find_ime() -> str | None:
     local_ime = os.path.join(local_bin, ime_exe)
     if os.path.exists(local_ime):
         return local_ime
+
+    # Fallback: `ime` installed as the `image-metadata-editor` pip package
+    # lands next to the interpreter (Scripts/ on Windows, bin/ on POSIX).
+    env_dir = os.path.dirname(sys.executable)
+    for candidate in (os.path.join(env_dir, "Scripts", ime_exe), os.path.join(env_dir, ime_exe)):
+        if os.path.exists(candidate):
+            return candidate
 
     return None
 

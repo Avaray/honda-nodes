@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from comfy_api.latest import io
 
 class HondaExtractMetadata(io.ComfyNode):
@@ -49,10 +50,17 @@ class HondaExtractMetadata(io.ComfyNode):
             if os.path.exists(local_ime):
                 ime_path = local_ime
 
+            if not ime_path:
+                env_dir = os.path.dirname(sys.executable)
+                for candidate in (os.path.join(env_dir, "Scripts", ime_exe), os.path.join(env_dir, ime_exe)):
+                    if os.path.exists(candidate):
+                        ime_path = candidate
+                        break
+
         if not ime_path:
             raise FileNotFoundError(
-                "The 'ime' CLI tool was not found in the system PATH or the extension's 'bin' folder. "
-                "Please download it from its repository and either add it to your PATH or place the executable "
+                "The 'ime' CLI tool was not found. Install the 'image-metadata-editor' pip package into your ComfyUI Python "
+                "environment, or download ime from its repository and either add it to your PATH or place the executable "
                 "in a 'bin' folder inside the honda-nodes extension directory."
             )
 

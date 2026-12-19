@@ -1,11 +1,13 @@
 [project]
 name = "honda-nodes"
 description = "A specialized node pack heavily focused on secure image metadata editing and manipulation, supported by a suite of JSON, text, and file system automation tools. Optimized for the V3 API (Nodes 2.0)."
-version = "1.2.0"
+version = "1.3.0"
 license = { file = "LICENSE" }
 requires-python = ">=3.9"
 dependencies = [
-    "comfyui-frontend-package>=1.50.0"
+    "comfyui-frontend-package>=1.50.0",
+    "jq>=1.10",
+    "image-metadata-editor>=2.1.0"
 ]
 classifiers = [
     "Operating System :: Microsoft :: Windows",

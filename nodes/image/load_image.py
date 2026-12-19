@@ -2,6 +2,7 @@ import os
 import folder_paths
 import shutil
 import subprocess
+import sys
 import numpy as np
 import torch
 from PIL import Image, ImageOps
@@ -86,6 +87,13 @@ class HondaLoadImage(io.ComfyNode):
             local_ime = os.path.join(local_bin, ime_exe)
             if os.path.exists(local_ime):
                 ime_path = local_ime
+
+            if not ime_path:
+                env_dir = os.path.dirname(sys.executable)
+                for candidate in (os.path.join(env_dir, "Scripts", ime_exe), os.path.join(env_dir, ime_exe)):
+                    if os.path.exists(candidate):
+                        ime_path = candidate
+                        break
 
         metadata_text = ""
         if ime_path and os.path.exists(image_path):

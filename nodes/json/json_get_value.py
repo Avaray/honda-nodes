@@ -1,12 +1,11 @@
 """
 "JSON Get Value" - Schema V3 node definition.
 
-Uses the 'jq' CLI tool to extract values from JSON strings.
+Uses the 'jq' Python library to extract values from JSON strings.
 """
 
-import subprocess
 from comfy_api.latest import io
-from .utils import find_jq
+from .utils import format_jq_results, run_jq
 
 
 class HondaJSONGetValue(io.ComfyNode):
@@ -16,7 +15,7 @@ class HondaJSONGetValue(io.ComfyNode):
             node_id="Honda_JSONGetValue",
             display_name="📑 JSON Get Value",
             category="⚡️ Honda Nodes/📑 JSON",
-            description="Extracts a value from a JSON string using the 'jq' CLI tool.",
+            description="Extracts a value from a JSON string using the 'jq' Python library.",
             is_output_node=True,
             inputs=[
                 io.String.Input(
@@ -37,7 +36,7 @@ class HondaJSONGetValue(io.ComfyNode):
                     "raw_output",
                     default=True,
                     display_name="Raw Output (-r)",
-                    tooltip="If enabled, outputs raw strings instead of JSON-encoded strings (adds -r flag).",
+                    tooltip="If enabled, outputs raw strings instead of JSON-encoded strings.",
                 ),
             ],
             outputs=[
@@ -57,31 +56,9 @@ class HondaJSONGetValue(io.ComfyNode):
         if jq_filter and jq_filter[0].isalnum():
             jq_filter = f".{jq_filter}"
 
-        jq_path = find_jq()
-        if not jq_path:
-            raise FileNotFoundError(
-                "The 'jq' CLI tool was not found in the system PATH or the extension's 'bin' folder. "
-                "Download it and place the executable in your PATH or in the honda-nodes/bin/ folder."
-            )
-
-        cmd = [jq_path]
-        if raw_output:
-            cmd.append("-r")
-        cmd.append(jq_filter)
-
         try:
-            result = subprocess.run(
-                cmd,
-                input=json_data,
-                capture_output=True,
-                text=True,
-                check=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            final_text = result.stdout.strip()
+            results = run_jq(jq_filter, json_data)
+            final_text = format_jq_results(results, raw=raw_output)
             return io.NodeOutput(final_text, ui={"text": (final_text,)})
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError(
-                f"jq failed (exit code {e.returncode}): {e.stderr or e.stdout or str(e)}"
-            )
+        except Exception as e:
+            raise RuntimeError(f"jq failed: {e}") from e

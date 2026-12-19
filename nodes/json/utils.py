@@ -1,17 +1,30 @@
-import os
-import shutil
+import json
 
-def find_jq() -> str | None:
-    """Look for the 'jq' executable in PATH or in the extension's own bin/ folder."""
-    jq_path = shutil.which("jq")
-    if jq_path:
-        return jq_path
+import jq as _jq
 
-    current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    local_bin = os.path.join(current_dir, "bin")
-    jq_exe = "jq.exe" if os.name == "nt" else "jq"
-    local_jq = os.path.join(local_bin, jq_exe)
-    if os.path.exists(local_jq):
-        return local_jq
 
-    return None
+def run_jq(filter_expr: str, json_text: str, args: dict | None = None) -> list:
+    """Run a jq filter against JSON text using the jq Python bindings.
+
+    Returns every output value produced by the filter.
+    Raises ValueError on an invalid filter or invalid JSON input.
+    """
+    program = _jq.compile(filter_expr, args=args or {})
+    return program.input_text(json_text).all()
+
+
+def run_jq_value(filter_expr: str, value, args: dict | None = None):
+    """Run a jq filter against an already-parsed Python value, returning the first output."""
+    program = _jq.compile(filter_expr, args=args or {})
+    results = program.input_value(value).all()
+    return results[0] if results else None
+
+
+def format_jq_results(results: list, raw: bool = False) -> str:
+    lines = []
+    for value in results:
+        if raw and isinstance(value, str):
+            lines.append(value)
+        else:
+            lines.append(json.dumps(value, ensure_ascii=False, indent=2))
+    return "\n".join(lines).strip()
