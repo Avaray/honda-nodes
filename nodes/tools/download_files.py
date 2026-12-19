@@ -15,6 +15,19 @@ ACTIVE_DOWNLOADS = {}
 DOWNLOADS_LOCK = threading.Lock()
 
 
+def _safe_filename(name: str) -> str:
+    """Reduce a server-supplied filename to a plain basename.
+
+    Content-Disposition values are attacker-controlled (any URL the user
+    pastes); without this, a value like '../../evil.safetensors' would
+    escape the target directory via os.path.join.
+    """
+    safe = os.path.basename((name or "").replace("\\", "/")).strip()
+    if safe in ("", ".", ".."):
+        return "downloaded_file"
+    return safe
+
+
 def get_filename_from_headers(response, original_url):
     """Extract the real filename from Content-Disposition, falling back to the resolved URL path."""
     cd = response.getheader("Content-Disposition", "")
@@ -22,11 +35,11 @@ def get_filename_from_headers(response, original_url):
         # RFC 5987 encoded: filename*=UTF-8''some%20file.safetensors
         m = re.search(r"filename\*\s*=\s*(?:[A-Za-z0-9\-]+'')?([^;\r\n]+)", cd, re.IGNORECASE)
         if m:
-            return unquote(m.group(1).strip().strip('"\''))
+            return _safe_filename(unquote(m.group(1).strip().strip('"\'')).replace("\\", "/"))
         # Plain: filename="some file.safetensors"
         m = re.search(r'filename\s*=\s*["\']?([^"\';\r\n]+)["\']?', cd, re.IGNORECASE)
         if m:
-            return m.group(1).strip()
+            return _safe_filename(m.group(1).strip())
             
     # Fall back to the final resolved URL path, or original if not available
     final_url = getattr(response, "url", original_url)
@@ -36,7 +49,7 @@ def get_filename_from_headers(response, original_url):
     if not filename or filename in ("login", "authorize"):
         filename = os.path.basename(urlparse(original_url).path)
         
-    return filename or "downloaded_file"
+    return _safe_filename(filename)
 
 
 @PromptServer.instance.routes.post("/honda/tools/download/check")
@@ -61,7 +74,7 @@ async def api_check_downloads(request):
             target_dir = os.path.join(folder_paths.base_path, directory)
 
         # Try to resolve the real filename from the server (Content-Disposition)
-        filename = os.path.basename(urlparse(url).path) or "downloaded_file"
+        filename = _safe_filename(os.path.basename(urlparse(url).path))
         try:
             auth_url, auth_headers = apply_auth(url, civitai_token, hf_token)
             req = urllib.request.Request(auth_url, headers=auth_headers, method="HEAD")
