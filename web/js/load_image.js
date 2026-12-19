@@ -10,7 +10,7 @@ app.registerExtension({
         
         const updateWidgetState = (node) => {
             const pathOverrideInput = node.inputs?.find(inp => inp.name === "path_override");
-            const imageWidget = node.widgets?.find(w => w.name === "image");
+            const imageWidget = node.widgets?.find(w => w.name === "image_file");
             
             if (pathOverrideInput && imageWidget) {
                 const isConnected = pathOverrideInput.link !== null && pathOverrideInput.link !== undefined;
@@ -19,7 +19,7 @@ app.registerExtension({
                     imageWidget.label = "[ OVERRIDDEN BY PATH ]";
                 } else {
                     imageWidget.disabled = false;
-                    imageWidget.label = "Image";
+                    imageWidget.label = "File Name";
                 }
             }
 
