@@ -39,6 +39,9 @@ const NODE_SIZES = {
     Honda_ListFiles:                [340, 200],
     Honda_PathNormalize:            [340, 120],
     Honda_PathJoin:                 [340, 240],
+    Honda_WatchFolder:              [340, 200],
+    Honda_ApplyMetadataToFolder:    [380, 340],
+    Honda_RenameByMetadata:         [380, 380],
 
     // ── Image ─────────────────────────────────────────────────────────────
     Honda_LoadImage:                [280, 460],
@@ -49,10 +52,18 @@ const NODE_SIZES = {
 
     // ── Metadata ──────────────────────────────────────────────────────────
     Honda_ExtractMetadata:          [480, 320],
-    Honda_WriteMetadata:            [400, 220],
+    Honda_WriteMetadata:            [400, 300],
     Honda_ConvertMetadataFormat:    [340, 160],
+    Honda_WipeMetadata:             [340, 260],
+    Honda_CopyMetadata:             [340, 260],
+    Honda_MetadataDiff:             [380, 300],
+    Honda_ExtractComfyuiWorkflow:   [340, 200],
+    Honda_EmbedComfyuiWorkflow:     [380, 340],
+    // ── Array ─────────────────────────────────────────────────────────────
+    Honda_ArraySort:                [340, 200],
     // ── Tools ─────────────────────────────────────────────────────────────
     Honda_DownloadFiles:            [400, 160],
+    Honda_HttpRequest:              [380, 320],
 };
 
 app.registerExtension({
