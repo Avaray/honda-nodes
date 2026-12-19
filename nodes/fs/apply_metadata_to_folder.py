@@ -7,6 +7,7 @@ applied files and per-file errors.
 """
 
 import fnmatch
+import hashlib
 import json
 import os
 
@@ -58,6 +59,17 @@ class HondaApplyMetadataToFolder(io.ComfyNode):
                 io.Int.Output(display_name="Applied Count"),
             ],
         )
+
+    @classmethod
+    def fingerprint_inputs(cls, directory: str = "", metadata: str = "", file_filter: str = "*", recursive: bool = False, **kwargs) -> str:
+        # Re-run when the folder contents or the payload change (files are
+        # external state; input-value caching would otherwise go stale).
+        from .watch_folder import _signature
+
+        h = hashlib.sha256()
+        h.update(_signature(directory, file_filter, recursive).encode())
+        h.update(f"|{metadata}|{recursive}".encode())
+        return h.hexdigest()
 
     @classmethod
     def execute(

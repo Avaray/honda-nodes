@@ -10,6 +10,7 @@ per file instead of aborting the batch.
 """
 
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -90,6 +91,17 @@ class HondaRenameByMetadata(io.ComfyNode):
                 io.Int.Output(display_name="Renamed Count"),
             ],
         )
+
+    @classmethod
+    def fingerprint_inputs(cls, directory: str = "", pattern: str = "", file_filter: str = "*", recursive: bool = False, dry_run: bool = False, **kwargs) -> str:
+        # Re-run when the folder contents or the template change (renames
+        # depend on file metadata, which is external state).
+        from .watch_folder import _signature
+
+        h = hashlib.sha256()
+        h.update(_signature(directory, file_filter, recursive).encode())
+        h.update(f"|{pattern}|{recursive}|{dry_run}".encode())
+        return h.hexdigest()
 
     @classmethod
     def execute(

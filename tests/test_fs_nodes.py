@@ -378,3 +378,22 @@ def test_rename_by_metadata_collision_skips(honda, unbox, tmp_path):
     assert count == 0
     assert "already exists" in report["errors"][0]["error"]
     assert (tmp_path / "a.png").exists()
+
+
+def test_apply_and_rename_fingerprints_track_folder(honda, unbox, tmp_path):
+    _make_png(tmp_path / "a.png")
+    apply_cls = _cls("nodes.fs.apply_metadata_to_folder", "HondaApplyMetadataToFolder")
+    rename_cls = _cls("nodes.fs.rename_by_metadata", "HondaRenameByMetadata")
+    meta = '{"custom": {"PngText": {"Batch": "yes"}}}'
+    pattern = "{custom.PngText.Batch}_{counter}.{ext}"
+    fp_a = apply_cls.fingerprint_inputs(str(tmp_path), meta, "*.png", False)
+    fp_r = rename_cls.fingerprint_inputs(str(tmp_path), pattern, "*.png", False, True)
+    assert apply_cls.fingerprint_inputs(str(tmp_path), meta, "*.png", False) == fp_a
+    assert rename_cls.fingerprint_inputs(str(tmp_path), pattern, "*.png", False, True) == fp_r
+    # payload changes bust the cache
+    assert apply_cls.fingerprint_inputs(str(tmp_path), '{"x": 1}', "*.png", False) != fp_a
+    assert rename_cls.fingerprint_inputs(str(tmp_path), "other_{counter}.{ext}", "*.png", False, True) != fp_r
+    # folder content changes bust the cache
+    _make_png(tmp_path / "b.png")
+    assert apply_cls.fingerprint_inputs(str(tmp_path), meta, "*.png", False) != fp_a
+    assert rename_cls.fingerprint_inputs(str(tmp_path), pattern, "*.png", False, True) != fp_r
