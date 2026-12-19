@@ -146,8 +146,6 @@ function attachResizeToNode(node, container, domWidget, minH = 150) {
     const WIDGET_H  = LiteGraph?.NODE_WIDGET_HEIGHT ?? 20;
     const PADDING   = 16;
 
-    let currentH = parseInt(container.style.height) || minH;
-
     const computeH = (size) => {
         const othersH = (node.widgets || []).reduce((sum, w) => {
             if (w === domWidget || w.hidden) return sum;
@@ -163,14 +161,13 @@ function attachResizeToNode(node, container, domWidget, minH = 150) {
     const origOnResize = node.onResize;
     node.onResize = function(size) {
         origOnResize?.call(this, size);
-        const newH = computeH(size);
-        if (newH !== currentH) {
-            currentH = newH;
-            container.style.height = newH + "px";
-        }
+        container.style.height = computeH(size) + "px";
     };
 
-    return { getMinHeight: () => currentH };
+    // Constant minimum height: returning the live container height here feeds
+    // the frontend's fit-to-content layout (which adds DOM widget margins on
+    // top), causing unbounded node growth across resize cycles.
+    return { getMinHeight: () => minH };
 }
 
 app.registerExtension({
