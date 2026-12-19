@@ -337,7 +337,7 @@ app.registerExtension({
 
                 node._hondaShowState = showState;
 
-                api.addEventListener("executed", (e) => {
+                const onExecuted = (e) => {
                     const detail = e.detail;
                     if (detail && detail.node == node.id) {
                         const output = detail.output;
@@ -345,7 +345,13 @@ app.registerExtension({
                             node._hondaShowState(output.honda_preview[0].filename);
                         }
                     }
-                });
+                };
+                api.addEventListener("executed", onExecuted);
+                const _origOnRemoved = node.onRemoved;
+                node.onRemoved = function () {
+                    api.removeEventListener("executed", onExecuted);
+                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
+                };
             };
 
             const onConfigure = nodeType.prototype.onConfigure;
@@ -397,7 +403,7 @@ app.registerExtension({
 
                 const resizer = attachResizeToNode(node, container, domWidget, 80);
 
-                api.addEventListener("executed", (e) => {
+                const onExecuted = (e) => {
                     const detail = e.detail;
                     if (detail && detail.node == node.id) {
                         const files = detail.output?.honda_preview_image;
@@ -412,7 +418,13 @@ app.registerExtension({
                             previewImg.src = "";
                         }
                     }
-                });
+                };
+                api.addEventListener("executed", onExecuted);
+                const _origOnRemoved = node.onRemoved;
+                node.onRemoved = function () {
+                    api.removeEventListener("executed", onExecuted);
+                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
+                };
             };
         }
 
@@ -559,7 +571,7 @@ app.registerExtension({
 
                 node._hondaShowState = showState;
 
-                api.addEventListener("executed", (e) => {
+                const onExecuted = (e) => {
                     const detail = e.detail;
                     if (detail && detail.node == node.id) {
                         const output = detail.output;
@@ -567,7 +579,13 @@ app.registerExtension({
                             node._hondaShowState(output.honda_preview[0].filename);
                         }
                     }
-                });
+                };
+                api.addEventListener("executed", onExecuted);
+                const _origOnRemoved = node.onRemoved;
+                node.onRemoved = function () {
+                    api.removeEventListener("executed", onExecuted);
+                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
+                };
             };
 
             const onConfigure = nodeType.prototype.onConfigure;
@@ -652,7 +670,7 @@ app.registerExtension({
                     });
                 };
 
-                api.addEventListener("executed", (e) => {
+                const onExecuted = (e) => {
                     const detail = e.detail;
                     if (detail && detail.node == node.id) {
                         const output = detail.output;
@@ -660,7 +678,13 @@ app.registerExtension({
                             node._hondaUpdateSavePreview(output.honda_save_preview);
                         }
                     }
-                });
+                };
+                api.addEventListener("executed", onExecuted);
+                const _origOnRemoved = node.onRemoved;
+                node.onRemoved = function () {
+                    api.removeEventListener("executed", onExecuted);
+                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
+                };
             };
         }
     }

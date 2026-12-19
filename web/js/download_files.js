@@ -696,7 +696,7 @@ app.registerExtension({
                     };
 
                 // Listen to global updates
-                window.addEventListener("honda_download_update", (e) => {
+                const onDownloadUpdate = (e) => {
                     const data = e.detail;
                     const item = downloads.find(d => d.url === data.url);
                     if (item) {
@@ -715,7 +715,13 @@ app.registerExtension({
                         // Throttled: prevents rapid DOM teardown from making buttons unclickable
                         scheduleUpdate();
                     }
-                });
+                };
+                window.addEventListener("honda_download_update", onDownloadUpdate);
+                const _origOnRemoved = node.onRemoved;
+                node.onRemoved = function () {
+                    window.removeEventListener("honda_download_update", onDownloadUpdate);
+                    if (_origOnRemoved) _origOnRemoved.apply(this, arguments);
+                };
 
                 const checkFilesExist = async () => {
                     if (downloads.length === 0) return;
