@@ -68,7 +68,13 @@ class HondaJSONSetKey(io.ComfyNode):
         # to null when empty); otherwise it is passed as a plain string.
         if is_json_value and not value.strip():
             value = "null"
-        parsed_value = json.loads(value) if is_json_value else value
+        if is_json_value:
+            try:
+                parsed_value = json.loads(value)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Invalid JSON in Value input: {e}") from e
+        else:
+            parsed_value = value
 
         try:
             results = run_jq(f"{key_path} = $val", json_data, args={"val": parsed_value})

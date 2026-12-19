@@ -5,7 +5,7 @@ This is the primary implementation, targeting the schema
 that ComfyUI's upcoming "Nodes 2.0" (Vue-based) UI is built around.
 """
 
-from comfy_api.latest import ComfyExtension, io
+from comfy_api.latest import io
 
 from .logic import (
     CASE_KEEP,

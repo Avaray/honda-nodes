@@ -331,7 +331,7 @@ class HondaDownloadFiles(io.ComfyNode):
             node_id="Honda_DownloadFiles",
             display_name="🛠️ Download Files",
             category="⚡️ Honda Nodes/🛠️ Tools",
-            description="Downloads specified files to specified directories. Triggered manually from the node UI — does not run automatically when the workflow executes.",
+            description="Downloads specified files to specified directories. Triggered manually from the node UI — does not run automatically when the workflow executes. Intended for local use: its HTTP endpoints accept arbitrary URLs and directories without authentication, so do not expose ComfyUI beyond localhost with this node in use.",
             is_output_node=True,
             inputs=[
                 io.String.Input(
