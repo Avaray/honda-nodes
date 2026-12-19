@@ -127,3 +127,25 @@ def test_apply_auth_other_domain_untouched():
 def test_apply_auth_civitai_without_token_untouched():
     url, _headers = dl.apply_auth("https://civitai.com/x", "", "")
     assert url == "https://civitai.com/x"
+
+
+# --------------------------------------------------------------------------
+# PrintToConsole log file (added later)
+# --------------------------------------------------------------------------
+
+
+def test_print_to_console_log_file(capsys, tmp_path):
+    cls = mod("nodes.tools.print_to_console").HondaPrintToConsole
+    log = tmp_path / "nested" / "honda.log"
+    cls.execute("hello", "LBL", True, str(log))
+    assert capsys.readouterr().out == "[Honda] LBL: hello\n"
+    assert log.read_text() == "[Honda] LBL: hello\n"
+    cls.execute("again", "", True, str(log))
+    assert log.read_text() == "[Honda] LBL: hello\n[Honda] again\n"
+
+
+def test_print_to_console_log_file_not_written_when_disabled(capsys, tmp_path):
+    cls = mod("nodes.tools.print_to_console").HondaPrintToConsole
+    log = tmp_path / "honda.log"
+    cls.execute("hello", "", False, str(log))
+    assert not log.exists()

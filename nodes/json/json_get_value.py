@@ -38,6 +38,12 @@ class HondaJSONGetValue(io.ComfyNode):
                     display_name="Raw Output (-r)",
                     tooltip="If enabled, outputs raw strings instead of JSON-encoded strings.",
                 ),
+                io.String.Input(
+                    "default_value",
+                    default="",
+                    display_name="Default Value",
+                    tooltip="Returned when the filter yields no result (or only null).",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="Result"),
@@ -45,10 +51,10 @@ class HondaJSONGetValue(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, json_data: str, jq_filter: str, raw_output: bool) -> io.NodeOutput:
+    def execute(cls, json_data: str, jq_filter: str, raw_output: bool, default_value: str = "") -> io.NodeOutput:
         json_data = json_data or ""
         if not json_data.strip():
-            return io.NodeOutput("", ui={"text": ("",)})
+            return io.NodeOutput(default_value or "", ui={"text": (default_value or "",)})
             
         jq_filter = (jq_filter or ".").strip()
         
@@ -58,7 +64,10 @@ class HondaJSONGetValue(io.ComfyNode):
 
         try:
             results = run_jq(jq_filter, json_data)
-            final_text = format_jq_results(results, raw=raw_output)
+            if not results or all(r is None for r in results):
+                final_text = default_value or ""
+            else:
+                final_text = format_jq_results(results, raw=raw_output)
             return io.NodeOutput(final_text, ui={"text": (final_text,)})
         except Exception as e:
             raise RuntimeError(f"jq failed: {e}") from e

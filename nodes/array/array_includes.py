@@ -42,6 +42,20 @@ class HondaArrayIncludes(io.ComfyNode):
                     display_name="Trim Items",
                     tooltip="Strip leading and trailing whitespace from each item before comparing.",
                 ),
+                io.Boolean.Input(
+                    "use_fuzzy",
+                    default=False,
+                    display_name="Use Fuzzy",
+                    tooltip="If enabled, an item counts as a match when its similarity to Value reaches the threshold.",
+                ),
+                io.Int.Input(
+                    "fuzzy_threshold",
+                    default=80,
+                    min=0,
+                    max=100,
+                    display_name="Fuzzy Threshold",
+                    tooltip="Minimum similarity score (0-100) for a fuzzy match to count.",
+                ),
             ],
             outputs=[
                 io.Boolean.Output(display_name="Result"),
@@ -49,12 +63,36 @@ class HondaArrayIncludes(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, array: str, value: str, case_sensitive: bool, trim_items: bool) -> io.NodeOutput:
+    def execute(
+        cls,
+        array: str,
+        value: str,
+        case_sensitive: bool,
+        trim_items: bool,
+        use_fuzzy: bool = False,
+        fuzzy_threshold: int = 80,
+    ) -> io.NodeOutput:
         array = array or ""
         value = value or ""
         items = array.split("\n")
         if trim_items:
             items = [item.strip() for item in items]
+
+        if use_fuzzy:
+            try:
+                from rapidfuzz import fuzz
+            except ImportError as e:
+                raise RuntimeError(
+                    "Fuzzy matching requires the 'rapidfuzz' pip package. "
+                    "Install it into your ComfyUI Python environment."
+                ) from e
+            if case_sensitive:
+                result = any(fuzz.ratio(value, item) >= fuzzy_threshold for item in items)
+            else:
+                needle = value.lower()
+                result = any(fuzz.ratio(needle, item.lower()) >= fuzzy_threshold for item in items)
+            return io.NodeOutput(result)
+
         if case_sensitive:
             result = value in items
         else:

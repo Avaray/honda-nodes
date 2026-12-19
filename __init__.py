@@ -65,6 +65,7 @@ from .nodes.array.array_filter import HondaArrayFilter
 from .nodes.array.array_includes import HondaArrayIncludes
 from .nodes.array.array_is_empty import HondaArrayIsEmpty
 from .nodes.array.array_for_each import HondaArrayForEach
+from .nodes.array.array_sort import HondaArraySort
 
 class HondaNodesExtension(ComfyExtension):
     async def get_node_list(self) -> list[type[io.ComfyNode]]:
@@ -119,6 +120,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaArrayIncludes,
             HondaArrayIsEmpty,
             HondaArrayForEach,
+            HondaArraySort,
         ]
 
 

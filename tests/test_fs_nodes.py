@@ -214,3 +214,18 @@ def test_path_normalize_env_and_home(honda, unbox, monkeypatch):
     assert unbox(cls.execute("$HONDA_TEST_DIR/a/../b"))[0] == "/tmp/honda_x/b"
     monkeypatch.setenv("HOME", "/tmp/fakehome")
     assert unbox(cls.execute("~/a"))[0] == "/tmp/fakehome/a"
+
+
+# --------------------------------------------------------------------------
+# List Files JSON output format (added later)
+# --------------------------------------------------------------------------
+
+
+def test_list_files_json_format(honda, unbox, tree):
+    import json as _json
+
+    cls = _cls("nodes.fs.list_files", "HondaListFiles")
+    out = unbox(cls.execute(str(tree), False, -1, "*.txt", "JSON"))[0]
+    assert _json.loads(out) == [os.path.join(str(tree), "a.txt")]
+    out = unbox(cls.execute(str(tree), True, -1, "*.txt", "JSON"))[0]
+    assert len(_json.loads(out)) == 3

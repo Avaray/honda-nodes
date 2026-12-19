@@ -106,3 +106,34 @@ def test_array_for_each_empty_line_characterization(honda, unbox):
     # index 1 of "a\n\nb" is the empty line (arrays keep empty items here)
     cls = mod("nodes.array.array_for_each").HondaArrayForEach
     assert unbox(cls.execute("a\n\nb", 1, True)) == ("", 3, False)
+
+
+# --------------------------------------------------------------------------
+# Array Sort (added later)
+# --------------------------------------------------------------------------
+
+
+def test_array_sort_modes(honda, unbox):
+    cls = mod("nodes.array.array_sort").HondaArraySort
+    assert unbox(cls.execute("banana\nApple\ncherry", "Alphabetical", True)) == ("Apple\nbanana\ncherry", 3)
+    assert unbox(cls.execute("banana\nApple\ncherry", "Reverse Alphabetical", True)) == ("cherry\nbanana\nApple", 3)
+    assert unbox(cls.execute("10\n2\n30\nx", "Numeric Ascending", True)) == ("2\n10\n30\nx", 4)
+    assert unbox(cls.execute("10\n2\n30\nx", "Numeric Descending", True)) == ("x\n30\n10\n2", 4)
+    assert unbox(cls.execute("item10\nitem2\nitem1", "Natural", True)) == ("item1\nitem2\nitem10", 3)
+
+
+def test_array_sort_empty_and_trim(honda, unbox):
+    cls = mod("nodes.array.array_sort").HondaArraySort
+    # characterization: "" splits to one empty item
+    assert unbox(cls.execute("", "Alphabetical", True)) == ("", 1)
+    assert unbox(cls.execute(" b \na", "Alphabetical", True)) == ("a\nb", 2)
+
+
+def test_array_includes_fuzzy(honda, unbox):
+    cls = mod("nodes.array.array_includes").HondaArrayIncludes
+    arr = "photo_001.png\nother.jpg"
+    assert unbox(cls.execute(arr, "photo_002.png", True, True, True, 80)) == (True,)
+    assert unbox(cls.execute(arr, "completely-different", True, True, True, 80)) == (False,)
+    assert unbox(cls.execute(arr, "PHOTO_002.PNG", False, True, True, 80)) == (True,)
+    # exact mode still applies when fuzzy is off
+    assert unbox(cls.execute(arr, "photo_002.png", True, True, False, 80)) == (False,)

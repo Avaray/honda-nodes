@@ -7,7 +7,8 @@ requires-python = ">=3.9"
 dependencies = [
     "comfyui-frontend-package>=1.50.0",
     "jq>=1.10",
-    "image-metadata-editor-py>=2.3.2"
+    "image-metadata-editor-py>=2.3.2",
+    "rapidfuzz>=3.0"
 ]
 
 # Test-only extras. torch is intentionally not listed: ComfyUI provides it

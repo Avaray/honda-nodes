@@ -34,6 +34,13 @@ class HondaListFiles(io.ComfyNode):
                     display_name="Filter",
                     tooltip="Glob pattern to filter files (e.g., *.png).",
                 ),
+                io.Combo.Input(
+                    "output_format",
+                    options=["Newline", "JSON"],
+                    default="Newline",
+                    display_name="Output Format",
+                    tooltip="Newline-separated paths, or a JSON array of paths.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="Files"),
@@ -41,7 +48,7 @@ class HondaListFiles(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, directory: str, recursive: bool, max_depth: int, file_filter: str) -> io.NodeOutput:
+    def execute(cls, directory: str, recursive: bool, max_depth: int, file_filter: str, output_format: str = "Newline") -> io.NodeOutput:
         directory = (directory or "").strip()
         file_filter = (file_filter or "*").strip()
         matched_files = []
@@ -62,6 +69,10 @@ class HondaListFiles(io.ComfyNode):
                         if fnmatch.fnmatch(name, file_filter):
                             matched_files.append(os.path.join(root, name))
 
+        if output_format == "JSON":
+            import json
+
+            return io.NodeOutput(json.dumps(matched_files))
         # Return paths joined by newline
         out_str = "\n".join(matched_files)
         return io.NodeOutput(out_str)

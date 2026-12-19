@@ -242,3 +242,25 @@ def test_text_split_skip_empty_and_trim(honda, unbox):
     got = _split(unbox, " a , ,b ", ts.SPLIT_COMMA, output_type=ts.OUT_ARRAY,
                  skip_empty=False, trim=False)
     assert got == [" a ", " ", "b "]
+
+
+# --------------------------------------------------------------------------
+# Honda_TextMatch fuzzy mode (rapidfuzz)
+# --------------------------------------------------------------------------
+
+
+def test_text_match_fuzzy_partial(honda, unbox):
+    cls = mod("nodes.text.text_match").HondaTextMatch
+    # "helo" vs best window "hello": ratio ~89 >= 80
+    out = cls.execute("hello world", "helo", False, False, False, True, 80)
+    assert unbox(out) == (True, "hello world")
+    # threshold 100 requires perfection
+    out = cls.execute("hello world", "helo", False, False, False, True, 100)
+    assert unbox(out) == (False, "")
+
+
+def test_text_match_fuzzy_full_and_case(honda, unbox):
+    cls = mod("nodes.text.text_match").HondaTextMatch
+    assert unbox(cls.execute("hello", "helo", False, False, True, True, 80)) == (True, "hello")
+    assert unbox(cls.execute("HELLO", "helo", False, True, True, True, 80)) == (True, "HELLO")
+    assert unbox(cls.execute("hello", "xyz", False, False, True, True, 80)) == (False, "")

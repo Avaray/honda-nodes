@@ -58,6 +58,23 @@ class HondaTextMatch(io.ComfyNode):
                         "If disabled, the pattern only needs to appear anywhere in the text (re.search / substring)."
                     ),
                 ),
+                io.Boolean.Input(
+                    "use_fuzzy",
+                    default=False,
+                    display_name="Use Fuzzy",
+                    tooltip=(
+                        "If enabled, ignores Use Regex and scores similarity with rapidfuzz instead: "
+                        "partial ratio against the whole text, or full ratio when Full Match is enabled."
+                    ),
+                ),
+                io.Int.Input(
+                    "fuzzy_threshold",
+                    default=80,
+                    min=0,
+                    max=100,
+                    display_name="Fuzzy Threshold",
+                    tooltip="Minimum similarity score (0-100) for a fuzzy match to count.",
+                ),
             ],
             outputs=[
                 io.Boolean.Output(display_name="Match"),
@@ -73,6 +90,8 @@ class HondaTextMatch(io.ComfyNode):
         use_regex: bool,
         ignore_case: bool,
         full_match: bool,
+        use_fuzzy: bool = False,
+        fuzzy_threshold: int = 80,
     ) -> io.NodeOutput:
         text_input = text_input or ""
         pattern = pattern or ""
@@ -80,6 +99,20 @@ class HondaTextMatch(io.ComfyNode):
         if not pattern:
             # No pattern — never matches
             return io.NodeOutput(False, "")
+
+        if use_fuzzy:
+            try:
+                from rapidfuzz import fuzz
+            except ImportError as e:
+                raise RuntimeError(
+                    "Fuzzy matching requires the 'rapidfuzz' pip package. "
+                    "Install it into your ComfyUI Python environment."
+                ) from e
+            haystack = text_input.lower() if ignore_case else text_input
+            needle = pattern.lower() if ignore_case else pattern
+            score = fuzz.ratio(needle, haystack) if full_match else fuzz.partial_ratio(needle, haystack)
+            matched = score >= fuzzy_threshold
+            return io.NodeOutput(matched, text_input if matched else "")
 
         matched = False
         matched_text = ""

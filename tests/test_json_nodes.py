@@ -146,3 +146,22 @@ def test_json_merge_deep_b_wins(honda, unbox):
     assert json.loads(unbox(out)[0]) == {"a": {"x": 1, "y": 3, "z": 4}}
     # empty inputs are treated as {}
     assert unbox(cls.execute("", '{"a":1}')) == ('{\n  "a": 1\n}',)
+
+
+# --------------------------------------------------------------------------
+# JSON Get Value default value (added later)
+# --------------------------------------------------------------------------
+
+
+def test_json_get_value_default_value(honda, unbox):
+    cls = mod("nodes.json.json_get_value").HondaJSONGetValue
+    # missing path yields null -> default
+    assert unbox(cls.execute(DATA, ".missing", True, "fallback")) == ("fallback",)
+    # empty filter output -> default
+    assert unbox(cls.execute(DATA, "empty", True, "fallback")) == ("fallback",)
+    # empty input -> default
+    out = cls.execute("", ".", True, "fallback")
+    assert unbox(out) == ("fallback",)
+    assert out.ui == {"text": ("fallback",)}
+    # present value wins over default
+    assert unbox(cls.execute(DATA, ".user.name", True, "fallback")) == ("Avaray",)
