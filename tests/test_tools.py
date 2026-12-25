@@ -269,17 +269,21 @@ def test_log_sha_result_ok_and_mismatch(tmp_path, capsys):
     import hashlib as _hl
 
     good = _hl.sha256(b"abc").hexdigest()
-    dl._log_sha_result("x.bin", str(f), good)
+    assert dl._log_sha_result("x.bin", str(f), good) is True
     assert capsys.readouterr().out == f"[Honda Download] SHA-256 OK: x.bin ({good})\n"
 
-    dl._log_sha_result("x.bin", str(f), "0" * 64)
+    assert dl._log_sha_result("x.bin", str(f), "0" * 64) is False
     assert capsys.readouterr().out == (
         f"[Honda Download] SHA-256 MISMATCH: x.bin expected {'0' * 64}, got {good}\n"
     )
+
+    # a precomputed actual hash is reused instead of re-reading the file
+    assert dl._log_sha_result("x.bin", str(f), good, actual=good) is True
+    capsys.readouterr()
 
 
 def test_log_sha_result_silent_without_hash(tmp_path, capsys):
     f = tmp_path / "x.bin"
     f.write_bytes(b"abc")
-    dl._log_sha_result("x.bin", str(f), "")
+    assert dl._log_sha_result("x.bin", str(f), "") is True
     assert capsys.readouterr().out == ""
