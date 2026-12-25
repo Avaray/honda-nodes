@@ -81,6 +81,14 @@ const DOWNLOAD_STYLE = `
     width: 0%;
     transition: width 0.1s linear;
 }
+.honda-download-progress-fill.honda-download-verifying {
+    background: repeating-linear-gradient(45deg, #ff9800, #ff9800 10px, #fb8c00 10px, #fb8c00 20px);
+    animation: honda-download-verifying 1s linear infinite;
+}
+@keyframes honda-download-verifying {
+    from { background-position: 0 0; }
+    to { background-position: 28px 0; }
+}
 
 .honda-download-add-btn {
     background: rgba(255,255,255,0.1);
@@ -238,7 +246,7 @@ app.registerExtension({
                     const action = btn.dataset.action;
 
                     if (action === "toggle") {
-                        if (item.status === "canceling") return;
+                        if (item.status === "canceling" || item.status === "verifying") return;
                         if (item.status === "downloading") {
                             item.status = "canceling";
                             updateUI();
@@ -254,12 +262,13 @@ app.registerExtension({
                                 alert("Cannot download duplicate files. Please remove or fix the duplicated entry.");
                                 return;
                             }
-                            if (item.status === "done" && !confirm("This file is already downloaded. Are you sure you want to download it again?")) return;
+                            if (item.status === "done" && !confirm(`This file is already downloaded: ${item.remoteFilename || getFilename(item.url)}\nAre you sure you want to download it again?`)) return;
+                            const forceRedownload = item.status === "done";
                             item.status = "downloading";
                             item.progress = 0;
                             updateUI();
                             try {
-                                const payload = { url: item.url, directory: item.dir, sha256: item.sha256 || "", ...getTokens() };
+                                const payload = { url: item.url, directory: item.dir, sha256: item.sha256 || "", force: forceRedownload, ...getTokens() };
                                 await api.fetchApi("/honda/tools/download", {
                                     method: "POST",
                                     body: JSON.stringify(payload)
@@ -431,7 +440,7 @@ app.registerExtension({
                         });
 
                         downloads.forEach((item, index) => {
-                            if (item.status === "downloading") anyDownloading = true;
+                            if (item.status === "downloading" || item.status === "verifying") anyDownloading = true;
                             if (item.status === "canceling") anyCanceling = true;
                             if (item.status !== "done") allDownloaded = false;
                             if (item.url && item.dir && !item.isDuplicate) anyValid = true;
@@ -552,6 +561,12 @@ app.registerExtension({
                                 btn.disabled = true;
                                 btn.style.opacity = "0.4";
                                 btn.style.cursor = "not-allowed";
+                            } else if (item.status === "verifying") {
+                                btn.textContent = "⏳";
+                                btn.title = "Verifying SHA-256...";
+                                btn.disabled = true;
+                                btn.style.opacity = "0.4";
+                                btn.style.cursor = "not-allowed";
                             } else if (item.status === "downloading") {
                                 btn.textContent = "⏹️";
                                 btn.title = "Cancel download";
@@ -618,6 +633,9 @@ app.registerExtension({
                                 progressFill.style.background = "#4caf50";
                                 progressFill.style.width = "100%";
                                 if (!item.isDuplicate) row.style.borderColor = "#4caf50";
+                            } else if (item.status === "verifying") {
+                                progressFill.classList.add("honda-download-verifying");
+                                progressFill.style.width = "100%";
                             } else if (item.status === "canceling") {
                                 progressFill.style.background = "#ff9800";
                             }
@@ -678,14 +696,14 @@ app.registerExtension({
                     const startDownloadAll = async (force = false) => {
                         for (const item of downloads) {
                             if (!item.url || !item.dir || item.isDuplicate) continue;
-                            if (item.status === "canceling") continue; // never overwrite a canceling item
+                            if (item.status === "canceling" || item.status === "verifying") continue; // never overwrite a canceling/verifying item
                             if (item.status === "done" && !force) continue;
                             
                             item.status = "downloading";
                             item.progress = 0;
                             updateUI();
                             try {
-                                const payload = { url: item.url, directory: item.dir, sha256: item.sha256 || "", ...getTokens() };
+                                const payload = { url: item.url, directory: item.dir, sha256: item.sha256 || "", force: !!force, ...getTokens() };
                                 await api.fetchApi("/honda/tools/download", {
                                     method: "POST",
                                     body: JSON.stringify(payload)
@@ -748,7 +766,7 @@ app.registerExtension({
                             downloads.forEach(d => {
                                 // A partial file already on disk must not mark
                                 // an in-flight download as done.
-                                if (d.status === "downloading" || d.status === "canceling") return;
+                                if (d.status === "downloading" || d.status === "canceling" || d.status === "verifying") return;
                                 if (data.results[d.url]) {
                                     if (d.status !== "done") {
                                         d.status = "done";

@@ -47,19 +47,22 @@ def _verify_sha256(path: str, expected: str) -> bool:
     return _sha256_file(path) == expected
 
 
-def _log_sha_result(filename: str, target_path: str, expected: str) -> None:
-    """Print the verification outcome to the server console.
+def _log_sha_result(filename: str, target_path: str, expected: str, actual=None) -> bool:
+    """Print the verification outcome to the server console and return it.
 
-    Only logs when the user actually provided a hash for this download.
+    Only logs when the user actually provided a hash for this download;
+    without one the result is trivially True (no check requested).
     """
     expected = (expected or "").strip().lower()
     if not expected:
-        return
-    actual = _sha256_file(target_path)
+        return True
+    if actual is None:
+        actual = _sha256_file(target_path)
     if actual == expected:
         print(f"[Honda Download] SHA-256 OK: {filename} ({expected})", flush=True)
-    else:
-        print(f"[Honda Download] SHA-256 MISMATCH: {filename} expected {expected}, got {actual}", flush=True)
+        return True
+    print(f"[Honda Download] SHA-256 MISMATCH: {filename} expected {expected}, got {actual}", flush=True)
+    return False
 
 
 def get_filename_from_headers(response, original_url):
@@ -187,6 +190,7 @@ async def api_download_file(request):
     civitai_token = data.get("civitai_token", "").strip()
     hf_token = data.get("hf_token", "").strip()
     expected_sha256 = (data.get("sha256") or "").strip()
+    force = bool(data.get("force"))
 
     print(f"[Honda Download API] Received download request for: {url}")
     print(f"[Honda Download API] CivitAI Token present: {bool(civitai_token)}")
@@ -234,8 +238,9 @@ async def api_download_file(request):
             target_path = os.path.join(target_dir, filename)
 
             # If a partial file exists under the real name, resume it
+            # (unless this is an explicit re-download: force restarts at 0)
             initial_size = 0
-            if os.path.exists(target_path):
+            if os.path.exists(target_path) and not force:
                 initial_size = os.path.getsize(target_path)
                 response.close()
                 auth_url, auth_headers = apply_auth(url, civitai_token, hf_token)
@@ -245,8 +250,12 @@ async def api_download_file(request):
                     response = urllib.request.urlopen(req)
                 except urllib.error.HTTPError as e:
                     if e.code == 416:  # Already complete
-                        _log_sha_result(filename, target_path, expected_sha256)
-                        if _verify_sha256(target_path, expected_sha256):
+                        # No transfer needed, but hashing a large file can take
+                        # a while — tell the UI instead of sitting at 0%.
+                        PromptServer.instance.send_sync("honda_download_progress", {
+                            "url": url, "progress": 100.0, "status": "verifying", "filename": filename
+                        })
+                        if _log_sha_result(filename, target_path, expected_sha256):
                             PromptServer.instance.send_sync("honda_download_progress", {
                                 "url": url, "progress": 100.0, "status": "done", "filename": filename
                             })
@@ -267,6 +276,12 @@ async def api_download_file(request):
             totalsize = content_length + initial_size if content_length > 0 else 0
             blocksize = 8192
             downloaded = initial_size
+
+            PromptServer.instance.send_sync("honda_download_progress", {
+                "url": url,
+                "progress": (downloaded * 100.0 / totalsize) if totalsize > 0 else 0.0,
+                "status": "downloading",
+            })
 
             def reporthook():
                 if totalsize > 0:
@@ -299,17 +314,20 @@ async def api_download_file(request):
                 PromptServer.instance.send_sync("honda_download_progress", {
                     "url": url, "progress": 0.0, "status": "idle", "filename": filename
                 })
-            elif not _verify_sha256(target_path, expected_sha256):
-                _log_sha_result(filename, target_path, expected_sha256)
-                PromptServer.instance.send_sync("honda_download_progress", {
-                    "url": url, "progress": 100.0, "status": "checksum_mismatch",
-                    "error": f"SHA-256 mismatch for {filename}", "filename": filename
-                })
             else:
-                _log_sha_result(filename, target_path, expected_sha256)
-                PromptServer.instance.send_sync("honda_download_progress", {
-                    "url": url, "progress": 100.0, "status": "done", "filename": filename
-                })
+                if expected_sha256:
+                    PromptServer.instance.send_sync("honda_download_progress", {
+                        "url": url, "progress": 100.0, "status": "verifying", "filename": filename
+                    })
+                if _log_sha_result(filename, target_path, expected_sha256):
+                    PromptServer.instance.send_sync("honda_download_progress", {
+                        "url": url, "progress": 100.0, "status": "done", "filename": filename
+                    })
+                else:
+                    PromptServer.instance.send_sync("honda_download_progress", {
+                        "url": url, "progress": 100.0, "status": "checksum_mismatch",
+                        "error": f"SHA-256 mismatch for {filename}", "filename": filename
+                    })
         except Exception as e:
             import traceback
             print(f"[Honda Download Error] Failed to download {url}:")
