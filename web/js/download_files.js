@@ -83,11 +83,15 @@ const DOWNLOAD_STYLE = `
 }
 .honda-download-progress-fill.honda-download-verifying {
     background: repeating-linear-gradient(45deg, #ff9800, #ff9800 10px, #fb8c00 10px, #fb8c00 20px);
-    animation: honda-download-verifying 1s linear infinite;
+    animation: honda-download-verifying 1s linear infinite, honda-download-pulse 1.2s ease-in-out infinite;
 }
 @keyframes honda-download-verifying {
     from { background-position: 0 0; }
     to { background-position: 28px 0; }
+}
+@keyframes honda-download-pulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
 }
 
 .honda-download-add-btn {
