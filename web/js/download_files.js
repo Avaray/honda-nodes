@@ -491,6 +491,14 @@ app.registerExtension({
                             
                             urlInput.addEventListener("blur", async (e) => {
                                 const newUrl = e.target.value.trim();
+                                // Unfocused display shows only the filename. A blur
+                                // that fires without the user editing (e.g. the
+                                // focused element being removed by a progress
+                                // rebuild) must not adopt that filename as the URL
+                                // — that would corrupt item.url and break cancel
+                                // (the server keys downloads by the full URL).
+                                const displayed = item.remoteFilename || getFilename(item.url || "");
+                                if (newUrl === displayed && newUrl !== item.url) return;
                                 const changed = (item.url !== newUrl);
                                 item.url = newUrl;
                                 if (changed) item.remoteFilename = null;
@@ -738,6 +746,9 @@ app.registerExtension({
                         if (data.results) {
                             let changed = false;
                             downloads.forEach(d => {
+                                // A partial file already on disk must not mark
+                                // an in-flight download as done.
+                                if (d.status === "downloading" || d.status === "canceling") return;
                                 if (data.results[d.url]) {
                                     if (d.status !== "done") {
                                         d.status = "done";

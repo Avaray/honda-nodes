@@ -27,19 +27,39 @@ def _safe_filename(name: str) -> str:
     return safe
 
 
-def _verify_sha256(path: str, expected: str) -> bool:
-    """True when the file's SHA-256 matches expected (empty expected = no check)."""
-    expected = (expected or "").strip().lower()
-    if not expected:
-        return True
+def _sha256_file(path: str):
+    """Hex SHA-256 of a file, or None when it cannot be read."""
     try:
         h = hashlib.sha256()
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
                 h.update(chunk)
-        return h.hexdigest() == expected
+        return h.hexdigest()
     except OSError:
-        return False
+        return None
+
+
+def _verify_sha256(path: str, expected: str) -> bool:
+    """True when the file's SHA-256 matches expected (empty expected = no check)."""
+    expected = (expected or "").strip().lower()
+    if not expected:
+        return True
+    return _sha256_file(path) == expected
+
+
+def _log_sha_result(filename: str, target_path: str, expected: str) -> None:
+    """Print the verification outcome to the server console.
+
+    Only logs when the user actually provided a hash for this download.
+    """
+    expected = (expected or "").strip().lower()
+    if not expected:
+        return
+    actual = _sha256_file(target_path)
+    if actual == expected:
+        print(f"[Honda Download] SHA-256 OK: {filename} ({expected})", flush=True)
+    else:
+        print(f"[Honda Download] SHA-256 MISMATCH: {filename} expected {expected}, got {actual}", flush=True)
 
 
 def get_filename_from_headers(response, original_url):
@@ -182,10 +202,13 @@ async def api_download_file(request):
         
     os.makedirs(target_dir, exist_ok=True)
 
+    with DOWNLOADS_LOCK:
+        ACTIVE_DOWNLOADS.setdefault(url, {"cancel": False})
+
     def download_thread():
         nonlocal target_dir
         with DOWNLOADS_LOCK:
-            ACTIVE_DOWNLOADS[url] = {"cancel": False}
+            entry = ACTIVE_DOWNLOADS.setdefault(url, {"cancel": False})
         canceled = False
         try:
             # Open the connection first so we can read Content-Disposition for the real filename
@@ -222,6 +245,7 @@ async def api_download_file(request):
                     response = urllib.request.urlopen(req)
                 except urllib.error.HTTPError as e:
                     if e.code == 416:  # Already complete
+                        _log_sha_result(filename, target_path, expected_sha256)
                         if _verify_sha256(target_path, expected_sha256):
                             PromptServer.instance.send_sync("honda_download_progress", {
                                 "url": url, "progress": 100.0, "status": "done", "filename": filename
@@ -258,7 +282,7 @@ async def api_download_file(request):
             with open(target_path, mode) as out_file:
                 while True:
                     with DOWNLOADS_LOCK:
-                        if ACTIVE_DOWNLOADS.get(url, {}).get("cancel", False):
+                        if entry.get("cancel", False):
                             canceled = True
                             break
                     buffer = response.read(blocksize)
@@ -276,11 +300,13 @@ async def api_download_file(request):
                     "url": url, "progress": 0.0, "status": "idle", "filename": filename
                 })
             elif not _verify_sha256(target_path, expected_sha256):
+                _log_sha_result(filename, target_path, expected_sha256)
                 PromptServer.instance.send_sync("honda_download_progress", {
                     "url": url, "progress": 100.0, "status": "checksum_mismatch",
                     "error": f"SHA-256 mismatch for {filename}", "filename": filename
                 })
             else:
+                _log_sha_result(filename, target_path, expected_sha256)
                 PromptServer.instance.send_sync("honda_download_progress", {
                     "url": url, "progress": 100.0, "status": "done", "filename": filename
                 })
@@ -293,7 +319,7 @@ async def api_download_file(request):
             })
         finally:
             with DOWNLOADS_LOCK:
-                if url in ACTIVE_DOWNLOADS:
+                if ACTIVE_DOWNLOADS.get(url) is entry:
                     del ACTIVE_DOWNLOADS[url]
 
     threading.Thread(target=download_thread, daemon=True).start()

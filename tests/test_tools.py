@@ -252,3 +252,34 @@ def test_verify_sha256(tmp_path):
     assert dl._verify_sha256(str(f), "0" * 64) is False
     assert dl._verify_sha256(str(f), "") is True  # no check requested
     assert dl._verify_sha256(str(tmp_path / "missing.bin"), good) is False
+
+
+def test_sha256_file_helper(tmp_path):
+    f = tmp_path / "x.bin"
+    f.write_bytes(b"abc")
+    import hashlib as _hl
+
+    assert dl._sha256_file(str(f)) == _hl.sha256(b"abc").hexdigest()
+    assert dl._sha256_file(str(tmp_path / "missing.bin")) is None
+
+
+def test_log_sha_result_ok_and_mismatch(tmp_path, capsys):
+    f = tmp_path / "x.bin"
+    f.write_bytes(b"abc")
+    import hashlib as _hl
+
+    good = _hl.sha256(b"abc").hexdigest()
+    dl._log_sha_result("x.bin", str(f), good)
+    assert capsys.readouterr().out == f"[Honda Download] SHA-256 OK: x.bin ({good})\n"
+
+    dl._log_sha_result("x.bin", str(f), "0" * 64)
+    assert capsys.readouterr().out == (
+        f"[Honda Download] SHA-256 MISMATCH: x.bin expected {'0' * 64}, got {good}\n"
+    )
+
+
+def test_log_sha_result_silent_without_hash(tmp_path, capsys):
+    f = tmp_path / "x.bin"
+    f.write_bytes(b"abc")
+    dl._log_sha_result("x.bin", str(f), "")
+    assert capsys.readouterr().out == ""
