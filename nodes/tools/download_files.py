@@ -143,6 +143,48 @@ async def api_cancel_download(request):
             ACTIVE_DOWNLOADS[url]["cancel"] = True
     return web.json_response({"status": "cancelled"})
 
+# Re-verify an already downloaded file against its SHA-256 (🧬 button in the UI).
+@PromptServer.instance.routes.post("/honda/tools/download/verify")
+async def api_verify_file(request):
+    data = await request.json()
+    url = data.get("url")
+    directory = data.get("directory")
+    expected_sha256 = (data.get("sha256") or "").strip()
+    filename = os.path.basename(data.get("filename") or "")
+    if not url or not directory or not filename or not expected_sha256:
+        return web.json_response({"status": "error", "message": "Missing url, directory, filename or sha256"}, status=400)
+
+    if os.path.isabs(directory):
+        target_dir = directory
+    else:
+        target_dir = os.path.join(folder_paths.base_path, directory)
+    target_path = os.path.join(target_dir, filename)
+
+    def verify_thread():
+        # Hashing a large file can take a while — tell the UI instead of sitting at 0%.
+        PromptServer.instance.send_sync("honda_download_progress", {
+            "url": url, "progress": 100.0, "status": "verifying", "filename": filename
+        })
+        if not os.path.exists(target_path):
+            PromptServer.instance.send_sync("honda_download_progress", {
+                "url": url, "progress": 0.0, "status": "error",
+                "error": f"file not found: {filename}", "filename": filename
+            })
+            return
+        if _log_sha_result(filename, target_path, expected_sha256):
+            PromptServer.instance.send_sync("honda_download_progress", {
+                "url": url, "progress": 100.0, "status": "done", "filename": filename
+            })
+        else:
+            PromptServer.instance.send_sync("honda_download_progress", {
+                "url": url, "progress": 100.0, "status": "checksum_mismatch",
+                "error": f"SHA-256 mismatch for {filename}", "filename": filename
+            })
+
+    threading.Thread(target=verify_thread, daemon=True).start()
+    return web.json_response({"status": "started"})
+
+
 # We will register an API route to handle URL validation (e.g. check if file exists)
 @PromptServer.instance.routes.post("/honda/tools/download/check_url")
 async def api_check_url(request):

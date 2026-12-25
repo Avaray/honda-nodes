@@ -244,6 +244,26 @@ app.registerExtension({
                     if (!item) return;
                     const action = btn.dataset.action;
 
+                    if (action === "verify") {
+                        if (item.status === "verifying" || item.status === "downloading" || item.status === "canceling") return;
+                        const verifyFilename = item.remoteFilename || getFilename(item.url || "");
+                        if (!verifyFilename || !item.sha256 || !item.sha256.trim()) return;
+                        item.status = "verifying";
+                        item.progress = 100;
+                        updateUI();
+                        try {
+                            await api.fetchApi("/honda/tools/download/verify", {
+                                method: "POST",
+                                body: JSON.stringify({ url: item.url, directory: item.dir, sha256: item.sha256.trim(), filename: verifyFilename })
+                            });
+                        } catch (e) {
+                            item.status = "error";
+                            item.error = String(e);
+                            updateUI();
+                        }
+                        return;
+                    }
+
                     if (action === "toggle") {
                         if (item.status === "canceling" || item.status === "verifying") return;
                         if (item.status === "downloading") {
@@ -587,6 +607,18 @@ app.registerExtension({
                             delBtn.title = "Remove";
                             delBtn.dataset.action = "delete";
                             delBtn.dataset.index = index;
+
+                            const verifyBtn = document.createElement("button");
+                            verifyBtn.className = "honda-download-btn";
+                            verifyBtn.textContent = "🧬";
+                            verifyBtn.title = "Verify SHA-256";
+                            verifyBtn.dataset.action = "verify";
+                            verifyBtn.dataset.index = index;
+                            // Hidden by default: shown only for downloaded files
+                            // that have a hash to check against.
+                            if (!(item.status === "done" && item.sha256 && item.sha256.trim())) {
+                                verifyBtn.style.display = "none";
+                            }
                             
                             const topRow = document.createElement("div");
                             topRow.className = "honda-download-row-top";
@@ -594,6 +626,7 @@ app.registerExtension({
                             const btnGroup = document.createElement("div");
                             btnGroup.className = "honda-download-btn-group";
 
+                            btnGroup.appendChild(verifyBtn);
                             btnGroup.appendChild(btn);
                             btnGroup.appendChild(delBtn);
 

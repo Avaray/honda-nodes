@@ -289,6 +289,59 @@ def test_log_sha_result_silent_without_hash(tmp_path, capsys):
     assert capsys.readouterr().out == ""
 
 
+def _resp_status(resp):
+    return resp.status if hasattr(resp, "status") else resp[1].get("status", 200)
+
+
+class _FakeRequest:
+    def __init__(self, payload):
+        self._payload = payload
+
+    async def json(self):
+        return self._payload
+
+
+def test_verify_endpoint_ok_mismatch_and_missing(tmp_path, monkeypatch):
+    import asyncio
+    import hashlib as _hl
+    import time as _time
+
+    events = []
+
+    class _FakePS:
+        class instance:
+            @staticmethod
+            def send_sync(event, payload):
+                events.append(payload)
+
+    monkeypatch.setattr(dl, "PromptServer", _FakePS)
+
+    f = tmp_path / "model.bin"
+    f.write_bytes(b"abc")
+    good = _hl.sha256(b"abc").hexdigest()
+    url = "http://example.com/model.bin"
+
+    def run_verify(sha, filename="model.bin"):
+        events.clear()
+        resp = asyncio.run(dl.api_verify_file(_FakeRequest(
+            {"url": url, "directory": str(tmp_path), "sha256": sha, "filename": filename})))
+        assert _resp_status(resp) == 200
+        deadline = _time.time() + 10
+        while _time.time() < deadline:
+            if events and events[-1].get("status") in ("done", "checksum_mismatch", "error"):
+                break
+            _time.sleep(0.05)
+        return [e.get("status") for e in events]
+
+    assert run_verify(good) == ["verifying", "done"]
+    assert run_verify("0" * 64) == ["verifying", "checksum_mismatch"]
+    assert run_verify(good, filename="missing.bin") == ["verifying", "error"]
+
+    resp = asyncio.run(dl.api_verify_file(_FakeRequest(
+        {"url": url, "directory": str(tmp_path), "sha256": "", "filename": "model.bin"})))
+    assert _resp_status(resp) == 400
+
+
 def test_log_token_presence_is_host_scoped(capsys):
     dl._log_token_presence("[Honda Download API]", "https://huggingface.co/x/y.safetensors", "", "")
     assert capsys.readouterr().out == "[Honda Download API] Hugging Face Token present: False\n"
