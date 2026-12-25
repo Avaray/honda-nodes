@@ -94,11 +94,10 @@ const DOWNLOAD_STYLE = `
     background: rgba(255,255,255,0.1);
     border: 1px dashed rgba(255,255,255,0.3);
     color: var(--fg-color);
-    padding: 6px 10px;
+    padding: 8px 10px;
     border-radius: 4px;
     cursor: pointer;
     text-align: center;
-    font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
     flex: 1 1 130px;
@@ -292,7 +291,7 @@ app.registerExtension({
 
                 const addBtn = document.createElement("div");
                 addBtn.className = "honda-download-add-btn";
-                addBtn.textContent = "➕ Add File";
+                addBtn.textContent = "Add File";
                 
                 const downloadAllBtn = document.createElement("button");
                 downloadAllBtn.className = "honda-download-all-btn";
