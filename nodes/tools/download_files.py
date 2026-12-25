@@ -246,17 +246,62 @@ async def api_download_file(request):
             filename = get_filename_from_headers(response, url)
             target_path = os.path.join(target_dir, filename)
 
-            # If a partial file exists under the real name, resume it
-            # (unless this is an explicit re-download: force restarts at 0)
+            # Downloads always land in a ".part" sibling first and are moved
+            # into place (os.replace) only after the transfer completes and
+            # the optional SHA-256 check passes. A canceled/failed download
+            # therefore never destroys a good existing file, and a partial
+            # transfer is never mistaken for a complete one.
+            part_path = target_path + ".part"
             initial_size = 0
-            if os.path.exists(target_path) and not force:
+            declared_total = int(response.getheader("Content-Length", 0) or 0)
+
+            def _range_response(offset):
+                url2, headers2 = apply_auth(url, civitai_token, hf_token)
+                headers2["Range"] = f"bytes={offset}-"
+                return urllib.request.urlopen(urllib.request.Request(url2, headers=headers2))
+
+            if os.path.exists(part_path):
+                # Resume our own scratch file from a previous attempt
+                # (including a canceled force re-download).
+                part_size = os.path.getsize(part_path)
+                response.close()
+                try:
+                    response = _range_response(part_size)
+                    initial_size = part_size
+                except urllib.error.HTTPError as e:
+                    if e.code != 416:
+                        raise
+                    if declared_total > 0 and part_size != declared_total:
+                        # Stale .part from another version of the file:
+                        # discard it and restart the transfer from zero.
+                        os.remove(part_path)
+                        response = urllib.request.urlopen(urllib.request.Request(auth_url, headers=auth_headers))
+                    else:
+                        # .part already holds the complete file (e.g. the
+                        # process died between transfer and rename).
+                        PromptServer.instance.send_sync("honda_download_progress", {
+                            "url": url, "progress": 100.0, "status": "verifying", "filename": filename
+                        })
+                        if _log_sha_result(filename, part_path, expected_sha256):
+                            os.replace(part_path, target_path)
+                            PromptServer.instance.send_sync("honda_download_progress", {
+                                "url": url, "progress": 100.0, "status": "done", "filename": filename
+                            })
+                        else:
+                            PromptServer.instance.send_sync("honda_download_progress", {
+                                "url": url, "progress": 100.0, "status": "checksum_mismatch",
+                                "error": f"SHA-256 mismatch for {filename}", "filename": filename
+                            })
+                        return
+            elif os.path.exists(target_path) and not force:
+                # No scratch file yet: probe the existing file at its real
+                # name (complete -> verify as-is; partial -> adopt it as the
+                # .part scratch file, which also migrates partials left
+                # behind by older versions that wrote straight to target).
                 initial_size = os.path.getsize(target_path)
                 response.close()
-                auth_url, auth_headers = apply_auth(url, civitai_token, hf_token)
-                auth_headers["Range"] = f"bytes={initial_size}-"
-                req = urllib.request.Request(auth_url, headers=auth_headers)
                 try:
-                    response = urllib.request.urlopen(req)
+                    response = _range_response(initial_size)
                 except urllib.error.HTTPError as e:
                     if e.code == 416:  # Already complete
                         # No transfer needed, but hashing a large file can take
@@ -275,6 +320,14 @@ async def api_download_file(request):
                             })
                         return
                     raise e
+                if response.getcode() == 206:
+                    os.replace(target_path, part_path)
+                else:
+                    initial_size = 0
+            # Otherwise: fresh transfer (or force re-download) using the
+            # first response, streamed into .part; any existing target file
+            # stays untouched until the atomic replace at the end.
+
 
             is_partial = (response.getcode() == 206)
             if not is_partial:
@@ -303,7 +356,7 @@ async def api_download_file(request):
                     "status": "downloading"
                 })
 
-            with open(target_path, mode) as out_file:
+            with open(part_path, mode) as out_file:
                 while True:
                     with DOWNLOADS_LOCK:
                         if entry.get("cancel", False):
@@ -319,20 +372,31 @@ async def api_download_file(request):
                     reporthook()
 
             if canceled:
-                # Do NOT delete the file if canceled, so we can resume later!
+                # Keep the .part file so the download can resume later;
+                # the target file (if any) was never touched.
                 PromptServer.instance.send_sync("honda_download_progress", {
                     "url": url, "progress": 0.0, "status": "idle", "filename": filename
+                })
+            elif totalsize > 0 and downloaded != totalsize:
+                PromptServer.instance.send_sync("honda_download_progress", {
+                    "url": url, "progress": 100.0 * downloaded / totalsize, "status": "error",
+                    "error": f"incomplete download: {downloaded} of {totalsize} bytes (partial kept for resume)",
+                    "filename": filename
                 })
             else:
                 if expected_sha256:
                     PromptServer.instance.send_sync("honda_download_progress", {
                         "url": url, "progress": 100.0, "status": "verifying", "filename": filename
                     })
-                if _log_sha_result(filename, target_path, expected_sha256):
+                if _log_sha_result(filename, part_path, expected_sha256):
+                    # Atomic move into place: same directory, same filesystem.
+                    os.replace(part_path, target_path)
                     PromptServer.instance.send_sync("honda_download_progress", {
                         "url": url, "progress": 100.0, "status": "done", "filename": filename
                     })
                 else:
+                    # Keep the .part for inspection/resume; the previous
+                    # target file (if any) remains untouched.
                     PromptServer.instance.send_sync("honda_download_progress", {
                         "url": url, "progress": 100.0, "status": "checksum_mismatch",
                         "error": f"SHA-256 mismatch for {filename}", "filename": filename
