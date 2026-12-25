@@ -35,12 +35,15 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest Pillow numpy jq image-metadata-editor-py rapidfuzz
+          python -m pip install pytest Pillow numpy jq image-metadata-editor-py rapidfuzz "ruff==0.17.8"
 
       # ComfyUI provides torch in production; CI installs the CPU wheel
       # explicitly instead of the default CUDA-bundled PyPI wheel.
       - name: Install torch (CPU)
         run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Lint (ruff)
+        run: ruff check .
 
       # Explicit `tests` arg: pytest.ini lives in tests/ (see comment there)
       # so that rootdir is tests/ and pytest does not import the pack's

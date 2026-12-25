@@ -2,8 +2,9 @@
 "Text Split" - Schema V3 node definition.
 """
 
-import re
 import json
+import re
+
 from comfy_api.latest import io
 
 SPLIT_COMMA = "Comma (,)"

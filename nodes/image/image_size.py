@@ -1,5 +1,6 @@
-from comfy_api.latest import io
 import torch
+from comfy_api.latest import io
+
 
 class HondaImageSize(io.ComfyNode):
     @classmethod

@@ -3,7 +3,6 @@
 import math
 
 import pytest
-
 from conftest import mod
 
 dl = mod("nodes.tools.download_files")

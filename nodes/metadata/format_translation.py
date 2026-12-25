@@ -1,5 +1,6 @@
 import json
 
+
 def translate_metadata(meta_str: str, target_format: str) -> str:
     """
     Translates the structure of a metadata JSON string to match the target format
@@ -46,23 +47,21 @@ def translate_metadata(meta_str: str, target_format: str) -> str:
             new_custom["PngText"] = png_text
             changed = True
             
-    elif target_format in ("jpg", "jpeg", "webp"):
-        # JPEG/WebP store everything in a single UserComment field.
-        if "PngText" in new_custom:
-            png_text = new_custom.pop("PngText")
-            user_comment = new_custom.get("UserComment", {})
-            if not isinstance(user_comment, dict):
-                user_comment = {"original_comment": user_comment}
-            else:
-                user_comment = dict(user_comment)
-                
-            if isinstance(png_text, dict):
-                user_comment.update(png_text)
-            else:
-                user_comment["PngText"] = png_text
-                
-            new_custom["UserComment"] = user_comment
-            changed = True
+    elif target_format in ("jpg", "jpeg", "webp") and "PngText" in new_custom:
+        png_text = new_custom.pop("PngText")
+        user_comment = new_custom.get("UserComment", {})
+        if not isinstance(user_comment, dict):
+            user_comment = {"original_comment": user_comment}
+        else:
+            user_comment = dict(user_comment)
+            
+        if isinstance(png_text, dict):
+            user_comment.update(png_text)
+        else:
+            user_comment["PngText"] = png_text
+            
+        new_custom["UserComment"] = user_comment
+        changed = True
 
     if changed:
         meta_dict["custom"] = new_custom

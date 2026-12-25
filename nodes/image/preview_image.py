@@ -1,11 +1,11 @@
 import os
 import uuid
-import numpy as np
-import torch
-from PIL import Image
 
 import folder_paths
+import numpy as np
+import torch
 from comfy_api.latest import io
+from PIL import Image
 
 
 class HondaPreviewImage(io.ComfyNode):

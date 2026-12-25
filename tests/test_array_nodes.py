@@ -6,7 +6,6 @@ splitting to one empty item) so accidental changes surface in review.
 """
 
 import pytest
-
 from conftest import mod
 
 

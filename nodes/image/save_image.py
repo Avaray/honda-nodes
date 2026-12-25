@@ -1,11 +1,12 @@
+import contextlib
 import json
 import os
-import torch
-import numpy as np
-from PIL import Image
 
 import folder_paths
-from comfy_api.latest import io, ui
+import numpy as np
+import torch
+from comfy_api.latest import io
+from PIL import Image
 
 from ..metadata.format_translation import sanitize_for_ime
 from .watermark import HondaWatermark, apply_watermark
@@ -136,10 +137,8 @@ class HondaSaveImage(io.ComfyNode):
 
         # Determine next counter across all enabled formats so numbering is consistent
         existing_files = []
-        try:
+        with contextlib.suppress(OSError):
             existing_files = os.listdir(save_dir)
-        except OSError:
-            pass
 
         counter = 1
         for fmt in formats_to_save:
@@ -227,8 +226,11 @@ class HondaSaveImage(io.ComfyNode):
             return {"filename": os.path.basename(full_path), "type": "output", "format": fmt_name}
 
         previews = []
-        if png_path: previews.append(get_preview_info(png_path, "PNG"))
-        if jpg_path: previews.append(get_preview_info(jpg_path, "JPG"))
-        if webp_path: previews.append(get_preview_info(webp_path, "WEBP"))
+        if png_path:
+            previews.append(get_preview_info(png_path, "PNG"))
+        if jpg_path:
+            previews.append(get_preview_info(jpg_path, "JPG"))
+        if webp_path:
+            previews.append(get_preview_info(webp_path, "WEBP"))
 
         return io.NodeOutput(all_paths, png_path, jpg_path, webp_path, ui={"honda_save_preview": previews})

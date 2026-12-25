@@ -3,7 +3,6 @@
 import json
 
 import pytest
-
 from conftest import mod
 
 utils = mod("nodes.json.utils")
@@ -33,7 +32,7 @@ def test_run_jq_value_first_result():
 
 
 def test_run_jq_invalid_filter_raises():
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         utils.run_jq("{{{", "{}")
 
 

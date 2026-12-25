@@ -11,7 +11,6 @@ from .logic import (
     CASE_KEEP,
     CASE_MODES,
     MAX_TEXT_FIELDS,
-    MIN_TEXT_FIELDS,
     concatenate_texts,
 )
 

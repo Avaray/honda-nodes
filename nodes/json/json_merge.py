@@ -5,7 +5,9 @@ Merges two JSON objects together deeply using the 'jq' Python library.
 """
 
 import json
+
 from comfy_api.latest import io
+
 from .utils import run_jq_value
 
 
@@ -43,8 +45,10 @@ class HondaJSONMerge(io.ComfyNode):
         json_a = json_a or "{}"
         json_b = json_b or "{}"
         
-        if not json_a.strip(): json_a = "{}"
-        if not json_b.strip(): json_b = "{}"
+        if not json_a.strip():
+            json_a = "{}"
+        if not json_b.strip():
+            json_b = "{}"
 
         try:
             result = run_jq_value(".[0] * .[1]", [json.loads(json_a), json.loads(json_b)])

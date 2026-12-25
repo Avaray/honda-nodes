@@ -3,7 +3,7 @@ Shared logic for the "Text Concatenate" node.
 """
 
 import re
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 MIN_TEXT_FIELDS = 1
 MAX_TEXT_FIELDS = 99
@@ -27,7 +27,7 @@ def apply_case(text: str, mode: str) -> str:
 
 
 def concatenate_texts(
-    texts: Iterable[Optional[str]],
+    texts: Iterable[str | None],
     separator: str,
     case_mode: str,
     skip_empty: bool = True,

@@ -87,7 +87,7 @@ class HondaWriteMetadata(io.ComfyNode):
         try:
             data = json.loads(metadata)
         except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid JSON in Metadata input: {e}")
+            raise ValueError(f"Invalid JSON in Metadata input: {e}") from e
 
         if not isinstance(data, dict):
             raise ValueError("Metadata must be a JSON object (dict), not an array or scalar.")
@@ -140,7 +140,7 @@ class HondaWriteMetadata(io.ComfyNode):
         try:
             ime.set_metadata(target_path, json.loads(clean_meta))
         except (RuntimeError, ValueError) as e:
-            raise RuntimeError(f"ime failed: {e}")
+            raise RuntimeError(f"ime failed: {e}") from e
 
         return io.NodeOutput(target_path)
 

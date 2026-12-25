@@ -1,5 +1,7 @@
 import os
+
 from comfy_api.latest import io
+
 
 class HondaReadFile(io.ComfyNode):
     @classmethod
@@ -38,13 +40,13 @@ class HondaReadFile(io.ComfyNode):
             raise FileNotFoundError(f"File not found: {file_path}")
             
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
+            with open(file_path, encoding="utf-8") as f:
                 text = f.read()
         except UnicodeDecodeError:
             # Fallback to replace invalid characters if it's not strict UTF-8
-            with open(file_path, "r", encoding="utf-8", errors="replace") as f:
+            with open(file_path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
         except Exception as e:
-            raise RuntimeError(f"Failed to read file: {e}")
+            raise RuntimeError(f"Failed to read file: {e}") from e
             
         return io.NodeOutput(text)

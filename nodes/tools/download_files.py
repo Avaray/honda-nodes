@@ -1,16 +1,14 @@
 import hashlib
 import os
 import re
-import json
-import urllib.request
 import threading
-import shutil
-from urllib.parse import urlparse, unquote
+import urllib.request
+from urllib.parse import unquote, urlparse
 
 import folder_paths
+from aiohttp import web
 from comfy_api.latest import io
 from server import PromptServer
-from aiohttp import web
 
 ACTIVE_DOWNLOADS = {}
 DOWNLOADS_LOCK = threading.Lock()
@@ -177,8 +175,6 @@ async def api_download_file(request):
         return web.json_response({"status": "error", "message": "Missing url or directory"}, status=400)
 
     # Normalize directory
-    base_path = folder_paths.get_folder_paths("checkpoints")[0] if folder_paths.get_folder_paths("checkpoints") else folder_paths.base_path
-    
     if os.path.isabs(directory):
         target_dir = directory
     else:

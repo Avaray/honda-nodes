@@ -57,7 +57,7 @@ class HondaExtractMetadata(io.ComfyNode):
         try:
             metadata = ime.read_metadata(file_path)
         except (RuntimeError, ValueError) as e:
-            raise RuntimeError(f"Error executing ime: {e}")
+            raise RuntimeError(f"Error executing ime: {e}") from e
 
         text = json.dumps(metadata, indent=2, ensure_ascii=False)
 

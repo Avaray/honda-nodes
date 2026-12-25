@@ -1,6 +1,8 @@
-import os
 import hashlib
+import os
+
 from comfy_api.latest import io
+
 
 class HondaFileHash(io.ComfyNode):
     @classmethod
@@ -54,4 +56,4 @@ class HondaFileHash(io.ComfyNode):
                     h.update(chunk)
             return io.NodeOutput(h.hexdigest())
         except Exception as e:
-            raise RuntimeError(f"Failed to calculate hash for {path}: {str(e)}")
+            raise RuntimeError(f"Failed to calculate hash for {path}: {str(e)}") from e

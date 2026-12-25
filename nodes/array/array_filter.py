@@ -8,6 +8,7 @@ Filters are applied in order: trim → remove_empty → remove_duplicates → pa
 """
 
 import fnmatch
+
 from comfy_api.latest import io
 
 

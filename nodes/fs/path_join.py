@@ -12,8 +12,8 @@ Works correctly on Windows, Linux, and macOS:
 """
 
 import os
-from comfy_api.latest import io
 
+from comfy_api.latest import io
 
 _EMPTY = ""
 

@@ -1,6 +1,5 @@
 """Unit tests for text/logic.py and the text node execute() methods."""
 
-import pytest
 
 from conftest import mod
 

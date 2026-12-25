@@ -10,13 +10,10 @@ The watermark dict is consumed by HondaSaveImage.
 
 import os
 import sys
-import uuid
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 
 import folder_paths
 from comfy_api.latest import io
-
+from PIL import Image, ImageDraw, ImageFont
 
 # ---------------------------------------------------------------------------
 # Custom IO type

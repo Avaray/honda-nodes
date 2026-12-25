@@ -1,5 +1,6 @@
 from comfy_api.latest import io
 
+
 class HondaDirectory(io.ComfyNode):
     @classmethod
     def define_schema(cls) -> io.Schema:

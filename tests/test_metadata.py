@@ -3,9 +3,8 @@
 import json
 
 import pytest
-from PIL import Image, PngImagePlugin
-
 from conftest import mod
+from PIL import Image, PngImagePlugin
 
 fmt = mod("nodes.metadata.format_translation")
 
@@ -173,12 +172,14 @@ def test_extract_metadata_without_ime(monkeypatch):
 
 def test_write_metadata_to_output_path_copies(honda, unbox, png_plain, tmp_path):
     cls = mod("nodes.metadata.write_metadata").HondaWriteMetadata
-    before = open(png_plain, "rb").read()
+    with open(png_plain, "rb") as f:
+        before = f.read()
     out_path = str(tmp_path / "written.png")
     meta = '{"custom": {"PngText": {"HondaTest": "written"}}}'
     assert unbox(cls.execute(png_plain, meta, out_path)) == (out_path,)
     # original untouched when output_path is given
-    assert open(png_plain, "rb").read() == before
+    with open(png_plain, "rb") as f:
+        assert f.read() == before
     import ime
 
     read_back = ime.read_metadata(out_path)

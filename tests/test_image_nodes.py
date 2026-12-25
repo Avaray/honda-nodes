@@ -6,9 +6,8 @@ import os
 import numpy as np
 import pytest
 import torch
-from PIL import Image, PngImagePlugin
-
 from conftest import mod
+from PIL import Image, PngImagePlugin
 
 wm_mod = mod("nodes.image.watermark")
 
@@ -187,7 +186,11 @@ def test_save_image_with_text_watermark(honda, unbox, tmp_path):
     t = tensor_from_image(Image.new("RGB", (64, 48), (10, 20, 30)))
     plain = unbox(_save(save_cls, tmp_path / "a", t))[1]
     marked = unbox(_save(save_cls, tmp_path / "b", t, watermark=wm))[1]
-    assert open(plain, "rb").read() != open(marked, "rb").read()
+    with open(plain, "rb") as f:
+        plain_bytes = f.read()
+    with open(marked, "rb") as f:
+        marked_bytes = f.read()
+    assert plain_bytes != marked_bytes
 
 
 # --------------------------------------------------------------------------

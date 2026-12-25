@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # torch fallback (only when real torch is unavailable)
 # --------------------------------------------------------------------------
 try:
-    import torch  # noqa: F401
+    import torch
 except ImportError:  # pragma: no cover - exercised only without torch
     import numpy as np
 
