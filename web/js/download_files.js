@@ -262,7 +262,7 @@ app.registerExtension({
                                 alert("Cannot download duplicate files. Please remove or fix the duplicated entry.");
                                 return;
                             }
-                            if (item.status === "done" && !confirm(`This file is already downloaded: ${item.remoteFilename || getFilename(item.url)}\nAre you sure you want to download it again?`)) return;
+                            if (item.status === "done" && !confirm(`This file is already downloaded: ${item.remoteFilename || getFilename(item.url)}\n\nAre you sure you want to download it again?`)) return;
                             const forceRedownload = item.status === "done";
                             item.status = "downloading";
                             item.progress = 0;
