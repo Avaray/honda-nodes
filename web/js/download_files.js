@@ -152,21 +152,41 @@ const DOWNLOAD_STYLE = `
 }
 `;
 
-function attachResizeToNode(node, container, domWidget, minH = 150) {
+function attachResizeToNode(node, container, domWidget, minH = 150, contentEl = null) {
     const TITLE_H   = LiteGraph?.NODE_TITLE_HEIGHT ?? 30;
     const WIDGET_H  = LiteGraph?.NODE_WIDGET_HEIGHT ?? 20;
     const PADDING   = 16;
 
-    const computeH = (size) => {
-        const othersH = (node.widgets || []).reduce((sum, w) => {
-            if (w === domWidget || w.hidden) return sum;
-            if (typeof w.computeSize === "function") {
-                const ws = w.computeSize(size[0]);
-                return sum + (Array.isArray(ws) ? ws[1] : (typeof ws === "number" ? ws : WIDGET_H));
+    const othersHeight = (width) => (node.widgets || []).reduce((sum, w) => {
+        if (w === domWidget || w.hidden) return sum;
+        if (typeof w.computeSize === "function") {
+            const ws = w.computeSize(width);
+            return sum + (Array.isArray(ws) ? ws[1] : (typeof ws === "number" ? ws : WIDGET_H));
+        }
+        return sum + WIDGET_H;
+    }, 0);
+
+    const computeH = (size) => Math.max(minH, size[1] - TITLE_H - othersHeight(size[0]) - PADDING);
+
+    // Height of the actual content, independent of the container's own
+    // (node-derived) height. Measuring the auto-height wrapper avoids the
+    // feedback loop a live container height would create in the frontend's
+    // fit-to-content layout (margins added per cycle -> unbounded growth).
+    const contentH = () => (contentEl ? Math.max(contentEl.offsetHeight, contentEl.scrollHeight) : container.scrollHeight);
+
+    // Grow (never shrink) the node so all content fits inside the frame
+    // instead of spilling below it (e.g. after adding entries or opening
+    // the API Tokens section). Deferred to the next frame: measuring right
+    // after a DOM rebuild can read the pre-rebuild layout.
+    const fitToContent = () => {
+        if (!contentEl || !node.size) return;
+        requestAnimationFrame(() => {
+            if (!node.size) return;
+            const needed = TITLE_H + othersHeight(node.size[0]) + contentH() + PADDING;
+            if (needed > node.size[1] + 1) {
+                node.setSize([node.size[0], needed]);
             }
-            return sum + WIDGET_H;
-        }, 0);
-        return Math.max(minH, size[1] - TITLE_H - othersH - PADDING);
+        });
     };
 
     const origOnResize = node.onResize;
@@ -175,10 +195,10 @@ function attachResizeToNode(node, container, domWidget, minH = 150) {
         container.style.height = computeH(size) + "px";
     };
 
-    // Constant minimum height: returning the live container height here feeds
-    // the frontend's fit-to-content layout (which adds DOM widget margins on
-    // top), causing unbounded node growth across resize cycles.
-    return { getMinHeight: () => minH };
+    return {
+        getMinHeight: () => Math.max(minH, contentH()),
+        fitToContent,
+    };
 }
 
 app.registerExtension({
@@ -226,6 +246,17 @@ app.registerExtension({
                 const style = document.createElement("style");
                 style.textContent = DOWNLOAD_STYLE;
                 container.appendChild(style);
+
+                // Auto-height wrapper: its height is the content height,
+                // independent of the node's height (see attachResizeToNode).
+                const contentWrap = document.createElement("div");
+                contentWrap.style.display = "flex";
+                contentWrap.style.flexDirection = "column";
+                contentWrap.style.gap = "8px";
+                contentWrap.style.flex = "0 0 auto";
+                contentWrap.style.width = "100%";
+                container.appendChild(contentWrap);
+                let fitContent = () => {};
 
                 const listContainer = document.createElement("div");
                 listContainer.style.display = "flex";
@@ -326,8 +357,8 @@ app.registerExtension({
                 bottomBar.appendChild(addBtn);
                 bottomBar.appendChild(downloadAllBtn);
                 
-                container.appendChild(listContainer);
-                container.appendChild(bottomBar);
+                contentWrap.appendChild(listContainer);
+                contentWrap.appendChild(bottomBar);
 
                 const details = document.createElement("details");
                 details.style.marginTop = "8px";
@@ -401,7 +432,8 @@ app.registerExtension({
                 tokensContainer.appendChild(civitaiData.label);
                 tokensContainer.appendChild(hfData.label);
                 details.appendChild(tokensContainer);
-                container.appendChild(details);
+                contentWrap.appendChild(details);
+                details.addEventListener("toggle", () => fitContent());
 
                 // Initial check on load
                 updateSummaryColor();
@@ -727,6 +759,7 @@ app.registerExtension({
                             downloadAllBtn.disabled = false;
                             downloadAllBtn.onclick = () => startDownloadAll(false);
                         }
+                        fitContent();
                     };
                     
                     const startDownloadAll = async (force = false) => {
@@ -871,7 +904,9 @@ app.registerExtension({
                     hideOnZoom: false,
                 });
 
-                const resizer = attachResizeToNode(node, container, domWidget, 200);
+                const resizer = attachResizeToNode(node, container, domWidget, 200, contentWrap);
+                fitContent = resizer.fitToContent;
+                fitContent();
             };
 
             const onConfigure = nodeType.prototype.onConfigure;
