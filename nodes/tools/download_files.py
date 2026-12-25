@@ -65,6 +65,15 @@ def _log_sha_result(filename: str, target_path: str, expected: str, actual=None)
     return False
 
 
+def _log_token_presence(prefix: str, url: str, civitai_token: str, hf_token: str) -> None:
+    """Log only the token relevant to this URL's host (CivitAI or Hugging Face)."""
+    domain = urlparse(url or "").netloc.lower()
+    if "civitai.com" in domain:
+        print(f"{prefix} CivitAI Token present: {bool(civitai_token)}", flush=True)
+    elif "huggingface.co" in domain:
+        print(f"{prefix} Hugging Face Token present: {bool(hf_token)}", flush=True)
+
+
 def get_filename_from_headers(response, original_url):
     """Extract the real filename from Content-Disposition, falling back to the resolved URL path."""
     cd = response.getheader("Content-Disposition", "")
@@ -143,7 +152,7 @@ async def api_check_url(request):
     hf_token = data.get("hf_token", "").strip()
     
     print(f"[Honda Check API] Checking URL: {url}")
-    print(f"[Honda Check API] CivitAI Token present: {bool(civitai_token)}")
+    _log_token_presence("[Honda Check API]", url, civitai_token, hf_token)
     
     if not url:
         return web.json_response({"status": "error", "valid": False, "filename": None})
@@ -193,7 +202,7 @@ async def api_download_file(request):
     force = bool(data.get("force"))
 
     print(f"[Honda Download API] Received download request for: {url}")
-    print(f"[Honda Download API] CivitAI Token present: {bool(civitai_token)}")
+    _log_token_presence("[Honda Download API]", url, civitai_token, hf_token)
     
     if not url or not directory:
         return web.json_response({"status": "error", "message": "Missing url or directory"}, status=400)

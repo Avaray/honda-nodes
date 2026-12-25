@@ -287,3 +287,14 @@ def test_log_sha_result_silent_without_hash(tmp_path, capsys):
     f.write_bytes(b"abc")
     assert dl._log_sha_result("x.bin", str(f), "") is True
     assert capsys.readouterr().out == ""
+
+
+def test_log_token_presence_is_host_scoped(capsys):
+    dl._log_token_presence("[Honda Download API]", "https://huggingface.co/x/y.safetensors", "", "")
+    assert capsys.readouterr().out == "[Honda Download API] Hugging Face Token present: False\n"
+
+    dl._log_token_presence("[Honda Download API]", "https://civitai.com/api/download/models/1", "", "hf-tok")
+    assert capsys.readouterr().out == "[Honda Download API] CivitAI Token present: False\n"
+
+    dl._log_token_presence("[Honda Download API]", "https://example.com/f.bin", "", "")
+    assert capsys.readouterr().out == ""
