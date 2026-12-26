@@ -14,6 +14,13 @@ const MAKUMBA_DEFAULTS = {
     canvas_size: 512,
     padding_percent: 6.25,
     smooth: true,
+    corner_detection: true,
+    corner_angle: 115,
+    limit_curve_offset: true,
+    max_curve_offset: 2.0,
+    segment_length_smoothing: true,
+    bezier_fitting: true,
+    render_back_selection: true,
 };
 
 function resetMakumbaDefaults(node) {
@@ -44,7 +51,7 @@ app.registerExtension({
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = "Reset to Makumba defaults";
-            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, smooth and save enabled";
+            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, adaptive Makumba smoothing and save enabled";
             button.style.cssText = [
                 "width:100%",
                 "padding:6px 10px",

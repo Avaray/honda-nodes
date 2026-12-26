@@ -91,3 +91,24 @@ def test_frontend_reset_button_has_makumba_defaults():
     assert "epsilon: 1.0" in js
     assert 'threshold_mode: "auto (Otsu)"' in js
     assert "serialize: false" in js
+
+
+def test_adaptive_makumba_defaults_and_render_back_metrics():
+    logic = mod("nodes.image.mono_vectorize_logic")
+    config = logic.MonoVectorizeConfig()
+    assert config.corner_detection is True
+    assert config.limit_curve_offset is True
+    assert config.segment_length_smoothing is True
+    assert config.bezier_fitting is True
+    assert config.render_back_selection is True
+
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (128, 128), "white")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((20, 20, 108, 108), fill="black")
+    draw.polygon([(64, 8), (82, 42), (46, 42)], fill="black")
+    result = logic.vectorize_mono_image(image, config)
+    assert result.metrics["render_back_iou"] > 0.95
+    assert result.metrics["segment_count"] > 0
+    assert sum(result.metrics["selected_path_modes"].values()) == result.metrics["path_count"]

@@ -117,6 +117,37 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     tooltip="Padding on each side as a percentage of the canvas.",
                 ),
                 io.Boolean.Input("smooth", default=True, display_name="Smooth Curves"),
+                io.Boolean.Input(
+                    "corner_detection", default=True, display_name="Corner Detection",
+                    tooltip="Preserve sharp corners instead of rounding them.",
+                ),
+                io.Float.Input(
+                    "corner_angle", default=115.0, min=30.0, max=175.0, step=1.0,
+                    display_name="Corner Angle",
+                    tooltip="Vertices at or below this interior angle are treated as corners.",
+                ),
+                io.Boolean.Input(
+                    "limit_curve_offset", default=True, display_name="Limit Curve Offset",
+                    tooltip="Prevent smoothing curves from pulling large shapes inward.",
+                ),
+                io.Float.Input(
+                    "max_curve_offset", default=2.0, min=0.0, max=20.0, step=0.25,
+                    display_name="Max Curve Offset",
+                ),
+                io.Boolean.Input(
+                    "segment_length_smoothing", default=True,
+                    display_name="Segment-Length Smoothing",
+                    tooltip="Round short arc segments more than long straight walls.",
+                ),
+                io.Boolean.Input(
+                    "bezier_fitting", default=True, display_name="Bezier Fitting",
+                    tooltip="Fit cubic Bezier curves to the original dense contour.",
+                ),
+                io.Boolean.Input(
+                    "render_back_selection", default=True,
+                    display_name="Render-Back Selection",
+                    tooltip="Render candidates back to masks and keep the most faithful path per contour.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -139,6 +170,13 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         canvas_size: int = 512,
         padding_percent: float = 6.25,
         smooth: bool = True,
+        corner_detection: bool = True,
+        corner_angle: float = 115.0,
+        limit_curve_offset: bool = True,
+        max_curve_offset: float = 2.0,
+        segment_length_smoothing: bool = True,
+        bezier_fitting: bool = True,
+        render_back_selection: bool = True,
     ) -> io.NodeOutput:
         config = MonoVectorizeConfig(
             canvas_size=int(canvas_size),
@@ -148,6 +186,13 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             min_hole_area=int(cleanup),
             simplify_epsilon=float(epsilon),
             smooth=bool(smooth),
+            corner_detection=bool(corner_detection),
+            corner_angle=float(corner_angle),
+            limit_curve_offset=bool(limit_curve_offset),
+            max_curve_offset=float(max_curve_offset),
+            segment_length_smoothing=bool(segment_length_smoothing),
+            bezier_fitting=bool(bezier_fitting),
+            render_back_selection=bool(render_back_selection),
         )
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
