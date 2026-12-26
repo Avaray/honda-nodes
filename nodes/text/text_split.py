@@ -68,7 +68,10 @@ class HondaTextSplit(io.ComfyNode):
                 ),
             ],
             outputs=[
-                io.String.Output(display_name="Output"),
+                # is_output_list: without it ComfyUI wraps the returned list
+                # as a single value, and downstream nodes receive the whole
+                # list instead of one item per execution.
+                io.String.Output(display_name="Output", is_output_list=True),
             ],
         )
 
@@ -119,7 +122,7 @@ class HondaTextSplit(io.ComfyNode):
             result_parts.append(p)
             
         if output_type == OUT_ARRAY:
-            # ComfyUI natively supports python lists/tuples traversing through connections.
+            # One list item per downstream execution (see is_output_list).
             final_output = result_parts
         elif output_type == OUT_CSV:
             final_output = ", ".join(result_parts)
@@ -129,5 +132,10 @@ class HondaTextSplit(io.ComfyNode):
             final_output = json.dumps(result_parts)
         else:
             final_output = result_parts
-            
+
+        # The output is declared as a list output, so single-string formats
+        # are wrapped in a one-item list; downstream nodes then execute once
+        # with the string, exactly as before.
+        if not isinstance(final_output, list):
+            final_output = [final_output]
         return io.NodeOutput(final_output)

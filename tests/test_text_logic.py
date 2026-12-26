@@ -218,15 +218,15 @@ def test_text_split_array_output_is_list(honda, unbox):
 
 def test_text_split_csv_and_newline_and_json(honda, unbox):
     ts = mod("nodes.text.text_split")
-    assert _split(unbox, "a,b", ts.SPLIT_COMMA, output_type=ts.OUT_CSV) == "a, b"
-    assert _split(unbox, "a,b", ts.SPLIT_COMMA, output_type=ts.OUT_NEWLINE) == "a\nb"
-    assert _split(unbox, "a,b", ts.SPLIT_COMMA, output_type=ts.OUT_JSON) == '["a", "b"]'
+    assert _split(unbox, "a,b", ts.SPLIT_COMMA, output_type=ts.OUT_CSV) == ["a, b"]
+    assert _split(unbox, "a,b", ts.SPLIT_COMMA, output_type=ts.OUT_NEWLINE) == ["a\nb"]
+    assert _split(unbox, "a,b", ts.SPLIT_COMMA, output_type=ts.OUT_JSON) == ['["a", "b"]']
 
 
 def test_text_split_custom_and_regex(honda, unbox):
     ts = mod("nodes.text.text_split")
-    assert _split(unbox, "a::b::c", ts.SPLIT_CUSTOM, ts.OUT_NEWLINE, custom="::") == "a\nb\nc"
-    assert _split(unbox, "a1b2c", ts.SPLIT_REGEX, ts.OUT_NEWLINE, custom=r"\d") == "a\nb\nc"
+    assert _split(unbox, "a::b::c", ts.SPLIT_CUSTOM, ts.OUT_NEWLINE, custom="::") == ["a\nb\nc"]
+    assert _split(unbox, "a1b2c", ts.SPLIT_REGEX, ts.OUT_NEWLINE, custom=r"\d") == ["a\nb\nc"]
 
 
 def test_text_split_empty_splitter_and_invalid_regex(honda, unbox):
@@ -269,3 +269,17 @@ def test_concatenate_replace_string_is_literal():
     # backslash sequences in the replacement must not be read as group refs
     out = logic.concatenate_texts(["a b"], "_", logic.CASE_KEEP, replace_whitespaces_with=r"\\1")
     assert out == r"a\\1b"
+
+
+def test_text_split_array_output_is_declared_as_list():
+    # Regression: without is_output_list=True, ComfyUI handed downstream
+    # nodes the whole list instead of mapping over its items, breaking
+    # e.g. CLIP Text Encode ('list' object has no attribute 'startswith').
+    split = mod("nodes.text.text_split")
+    schema = split.HondaTextSplit.define_schema()
+    assert schema.outputs[0].kwargs.get("is_output_list") is True
+    out = split.HondaTextSplit.execute("a\nb\nc", split.SPLIT_NEWLINE, "", split.OUT_ARRAY, True, True)
+    assert out.args[0] == ["a", "b", "c"]
+    # Single-string formats stay single executions via a one-item list.
+    out = split.HondaTextSplit.execute("a\nb", split.SPLIT_NEWLINE, "", split.OUT_CSV, True, True)
+    assert out.args[0] == ["a, b"]

@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Node extensions**: Write Metadata can wipe selected keys before writing; Extract Metadata also outputs `ime` file info; Load Image also outputs Width/Height; Save Image can copy metadata from a source image into every saved file; JSON Get Value accepts a default value; List Files can output a JSON array; Print to Console can append to a log file; Download Files accepts an optional per-item SHA-256 verified after download.
 - **Tests & CI**: pytest suite (stubbed ComfyUI, no running server needed) plus a GitHub Actions workflow running it on push/PR.
 
+### Fixed
+- **Text Split list output**: the output is now declared `is_output_list=True`, so the Array / List format feeds downstream nodes one item per execution instead of handing them the whole Python list (which broke e.g. CLIP Text Encode with `'list' object has no attribute 'startswith'`). Single-string formats are wrapped in a one-item list and behave as before.
+
 ### Changed
 - **Metadata backend — Python module instead of CLI binary**: Extract/Write Metadata, Load Image, and Save Image now use the `ime` Python module (`image-metadata-editor-py` on PyPI, imported as `ime`) instead of shelling out to the `ime` executable. The pip dependency changed accordingly (`image-metadata-editor` → `image-metadata-editor-py>=2.3.2`); no binary discovery is needed anymore.
 
