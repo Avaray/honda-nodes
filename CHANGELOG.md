@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **New node — XYZ Plot**: composes a batch of images into a labelled comparison grid with column (X) and row (Y) axis labels, an optional title, row-major or column-major ordering, cell scaling and configurable colors, gaps and padding.
 - **New node — XYZ Plot Generate**: generates every cell of an XYZ grid in a single node (rows = prompts, one per line; columns = LoRA strengths) with a fixed seed and sampling settings, replacing one sampler branch per cell. Outputs the image batch plus row/column label strings for the XYZ Plot node; upstream model patches such as Skip Layer Guidance keep working.
+- **New node — Mega Plot**: all-in-one XYZ comparison node. X and Y axes each choose a parameter type (prompt, LoRA strength, seed, steps, CFG, sampler, scheduler, denoise) and values; base settings, optional built-in Skip Layer Guidance, prompt prefix/suffix and plot appearance live in the same node, which outputs the labelled plot, the cell image batch and axis labels. XYZ Plot and XYZ Plot Generate remain unchanged.
 - **New nodes — Metadata**: Wipe Metadata, Copy Metadata, Metadata Diff, Extract/Embed ComfyUI Workflow.
 - **New nodes — Automation**: Watch Folder (cache-busted by folder signature), Apply Metadata to Folder (batch write with JSON report), Rename by Metadata (filename templates from metadata placeholders), HTTP Request (GET/POST returning body + status).
 - **New node — Array Sort**: alphabetical, numeric, and natural sorting.

@@ -39,6 +39,7 @@ from .nodes.fs.rename_file import HondaRenameFile
 from .nodes.fs.watch_folder import HondaWatchFolder
 from .nodes.image.image_size import HondaImageSize
 from .nodes.image.load_image import HondaLoadImage
+from .nodes.image.mega_plot import HondaMegaPlot
 from .nodes.image.preview_image import HondaPreviewImage
 from .nodes.image.save_image import HondaSaveImage
 from .nodes.image.watermark import HondaWatermarkLoad, HondaWatermarkText
@@ -102,6 +103,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaImageSize,
             HondaXYZPlot,
             HondaXYZPlotGenerate,
+            HondaMegaPlot,
             HondaJSONGetValue,
             HondaJSONSetKey,
             HondaJSONDeleteKey,
