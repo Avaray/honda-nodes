@@ -114,3 +114,16 @@ def test_execute_seed_axis_and_duplicate_axis(unbox, monkeypatch):
             axis_x={"axis_x": "seed", "values": "1"},
             axis_y={"axis_y": "seed", "values": "2"},
         )
+
+
+def test_axis_lora_strength_overrides_base(unbox, monkeypatch):
+    # The base LoRA Strength field must not override axis values: with
+    # LoRA strength on an axis, each cell uses its axis value.
+    (_, _, column_labels, _), calls, _ = _fake_execute(
+        monkeypatch, unbox,
+        axis_x={"axis_x": "lora_strength", "values": "0.1, 0.2, 0.4, 0.6, 0.8, 1"},
+        axis_y={"axis_y": "prompt", "values": "sitting cat"},
+        lora_strength=1.0,
+    )
+    assert [model[1] for model, _, _ in calls] == [0.1, 0.2, 0.4, 0.6, 0.8, 1.0]
+    assert column_labels == "0.1\n0.2\n0.4\n0.6\n0.8\n1"
