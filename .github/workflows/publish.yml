@@ -1,15 +1,16 @@
 name: Publish to Comfy Registry
 
+# Publishes whenever the version in pyproject.toml changes on main.
+# No git tags involved: bump `version` in pyproject.toml and push.
+# Run manually (workflow_dispatch) to retry publishing the version
+# already on main, e.g. after a failed run.
 on:
   push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+    branches:
+      - main
+    paths:
+      - "pyproject.toml"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag to publish (e.g. v1.1.0)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -27,24 +28,47 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          fetch-depth: 0
 
-      - name: Check tag matches pyproject version
+      # Publish only when the version actually changed compared to the
+      # pre-push HEAD (github.event.before), so a pyproject edit that
+      # does not bump the version (e.g. a dependency tweak) never tries
+      # to re-publish an existing registry version. Manual runs always
+      # publish the current version.
+      - name: Resolve version and check for a bump
         env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           python3 - <<'EOF'
-          import os, re, sys
-          tag = os.environ["TAG"].lstrip("v")
-          text = open("pyproject.toml").read()
-          m = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
-          version = m.group(1) if m else ""
-          if tag != version:
-              sys.exit(f"Tag v{tag} does not match pyproject version '{version}'")
-          print(f"Version OK: {version}")
+          import os, re, subprocess
+
+          def version_of(text):
+              m = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
+              return m.group(1) if m else ""
+
+          current = version_of(open("pyproject.toml").read())
+          before = os.environ.get("BEFORE", "").strip()
+          if not before or set(before) == {"0"}:
+              before = "HEAD^"
+          try:
+              previous_text = subprocess.run(
+                  ["git", "show", f"{before}:pyproject.toml"],
+                  capture_output=True, text=True, check=True,
+              ).stdout
+              previous = version_of(previous_text)
+          except subprocess.CalledProcessError:
+              previous = ""
+
+          bumped = os.environ.get("FORCE") == "true" or current != previous
+          print(f"Version: {previous or '(none)'} -> {current}; publish: {bumped}")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"VERSION={current}\n")
+              env.write(f"BUMPED={'true' if bumped else 'false'}\n")
           EOF
 
       - name: Set up Python
+        if: env.BUMPED == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -52,6 +76,7 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: Install test dependencies
+        if: env.BUMPED == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install pytest Pillow numpy jq image-metadata-editor-py rapidfuzz
@@ -59,14 +84,17 @@ jobs:
       # ComfyUI provides torch in production; CI installs the CPU wheel
       # explicitly instead of the default CUDA-bundled PyPI wheel.
       - name: Install torch (CPU)
+        if: env.BUMPED == 'true'
         run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       # Never publish untested code: this step fails the job (and blocks
       # the publish step below) when the suite is red.
       - name: Run tests
+        if: env.BUMPED == 'true'
         run: python -m pytest tests -q
 
       - name: Publish Custom Node
+        if: env.BUMPED == 'true'
         # Pinned to a full commit SHA (main @ d2366e7, 2026-12-19) instead of
         # the moving @main branch, so publishing stays reproducible.
         uses: Comfy-Org/publish-node-action@d2366e7abb6ab16f3bb03e3520ae25c8cf749bc9
