@@ -55,7 +55,6 @@ class HondaSVGPreview(io.ComfyNode):
                 io.Array.Input(
                     "svg_paths",
                     optional=True,
-                    force_input=True,
                     display_name="SVG Paths",
                     tooltip="Optional saved SVG paths shown as filenames under thumbnails.",
                 ),
