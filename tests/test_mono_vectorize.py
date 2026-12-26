@@ -1,0 +1,78 @@
+import json
+
+import numpy as np
+import torch
+from conftest import mod
+
+
+def pictogram_batch(count=2):
+    frames = []
+    for _ in range(count):
+        arr = np.ones((128, 128, 3), dtype=np.float32)
+        yy, xx = np.mgrid[:128, :128]
+        arr[(yy - 64) ** 2 + (xx - 64) ** 2 < 40**2] = 0
+        arr[(yy - 64) ** 2 + (xx - 64) ** 2 < 14**2] = 1
+        frames.append(arr)
+    return torch.from_numpy(np.stack(frames)).clone()
+
+
+def test_schema_defaults_are_balanced_sweet_spot():
+    node = mod("nodes.image.mono_vectorize").HondaMonoPictogramToSVG
+    schema = node.define_schema()
+    inputs = {item.id: item for item in schema.inputs}
+    assert schema.node_id == "Honda_MonoPictogramToSVG"
+    assert schema.is_output_node is True
+    assert inputs["cleanup"].kwargs["default"] == 12
+    assert inputs["epsilon"].kwargs["default"] == 1.0
+    assert schema.outputs[0].kwargs.get("is_output_list") is True
+
+
+def test_execute_returns_svg_list_paths_and_report(tmp_path):
+    node = mod("nodes.image.mono_vectorize").HondaMonoPictogramToSVG
+    out = node.execute(
+        pictogram_batch(2),
+        filename_prefix="stylo-mono",
+        output_directory=str(tmp_path),
+        save_svg=True,
+        cleanup=12,
+        epsilon=1.0,
+        threshold_mode="auto (Otsu)",
+        threshold=128,
+        canvas_size=512,
+        padding_percent=6.25,
+        smooth=True,
+    )
+    svgs, paths, report_json = out.args
+    assert len(svgs) == 2
+    assert 'fill="currentColor"' in svgs[0]
+    assert 'fill-rule="evenodd"' in svgs[0]
+    assert len(paths) == 2
+    assert paths[0].endswith("stylo-mono_00001.svg")
+    assert paths[1].endswith("stylo-mono_00002.svg")
+    report = json.loads(report_json)
+    assert report["summary"] == {"converted": 2, "saved": 2}
+    assert report["config"]["cleanup"] == 12
+    assert report["config"]["epsilon"] == 1.0
+    assert (tmp_path / "stylo-mono_00001.svg").read_text() == svgs[0]
+
+
+def test_execute_can_skip_saving(tmp_path):
+    node = mod("nodes.image.mono_vectorize").HondaMonoPictogramToSVG
+    out = node.execute(
+        pictogram_batch(1),
+        filename_prefix="icon",
+        output_directory=str(tmp_path),
+        save_svg=False,
+        cleanup=12,
+        epsilon=1.0,
+        threshold_mode="fixed",
+        threshold=128,
+        canvas_size=512,
+        padding_percent=6.25,
+        smooth=True,
+    )
+    svgs, paths, report_json = out.args
+    assert len(svgs) == 1
+    assert paths == []
+    assert json.loads(report_json)["summary"] == {"converted": 1, "saved": 0}
+    assert list(tmp_path.iterdir()) == []
