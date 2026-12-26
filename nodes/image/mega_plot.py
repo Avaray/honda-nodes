@@ -39,6 +39,7 @@ from .xyz_plot_generate import (
 
 AXIS_LABELS = {
     "prompt": "Prompt",
+    "model": "Model",
     "lora_strength": "LoRA strength",
     "seed": "Seed",
     "steps": "Steps",
@@ -50,6 +51,7 @@ AXIS_LABELS = {
 
 _AXIS_DEFAULT_VALUES = {
     "prompt": "a sitting cat\na red van",
+    "model": "Model 1\nModel 2",
     "lora_strength": "0.6, 0.8, 1.0, 1.2",
     "seed": "1, 2, 3",
     "steps": "20, 30, 40",
@@ -72,6 +74,14 @@ def parse_axis(axis, axis_id: str):
     raw = axis.get("values", "")
     if axis_type not in AXIS_LABELS:
         raise ValueError(f"[Honda MegaPlot] Unknown axis type {axis_type!r}.")
+
+    if axis_type == "model":
+        labels = [line.strip() for line in (raw or "").splitlines() if line.strip()]
+        if not labels:
+            raise ValueError(f"[Honda MegaPlot] Axis {axis_id} (Model): add one label per line, e.g. 'Base' and 'SFT'.")
+        if len(labels) > 2:
+            raise ValueError("[Honda MegaPlot] The Model axis supports at most two models: the Model and Model 2 inputs, one label per line.")
+        return axis_type, list(range(len(labels))), labels
 
     if axis_type == "prompt":
         values = parse_prompts(raw)
@@ -172,9 +182,10 @@ class HondaMegaPlot(io.ComfyNode):
             node_id="Honda_MegaPlot",
             display_name="📊 Mega Plot",
             category="⚡️ Honda Nodes/🖼 Image",
-            description="All-in-one XYZ comparison plot: pick a parameter type and values for the X and Y axes (prompt, LoRA strength, seed, steps, CFG, sampler, scheduler, denoise), keep every other setting fixed, and get the labelled plot plus the cell image batch. Includes optional Skip Layer Guidance and prompt prefix/suffix.",
+            description="All-in-one XYZ comparison plot: pick a parameter type and values for the X and Y axes (prompt, model, LoRA strength, seed, steps, CFG, sampler, scheduler, denoise), keep every other setting fixed, and get the labelled plot plus the cell image batch. Includes optional Skip Layer Guidance and prompt prefix/suffix.",
             inputs=[
                 io.Model.Input("model", display_name="Model", tooltip="Diffusion model. Upstream model patches keep working; LoRA and SLG are applied on clones."),
+                io.Model.Input("model_2", display_name="Model 2", optional=True, tooltip="Second diffusion model, used when an axis varies the model (second label line)."),
                 io.Clip.Input("clip", display_name="CLIP"),
                 io.Vae.Input("vae", display_name="VAE"),
                 io.Latent.Input("latent", display_name="Latent", tooltip="Empty latent defining the image size. Batch size must be 1."),
@@ -219,6 +230,7 @@ class HondaMegaPlot(io.ComfyNode):
         clip,
         vae,
         latent,
+        model_2=None,
         axis_x=None,
         axis_y=None,
         prompt: str = "",
@@ -254,7 +266,11 @@ class HondaMegaPlot(io.ComfyNode):
         if samples is not None and len(samples.shape) > 0 and samples.shape[0] != 1:
             raise ValueError(f"[Honda MegaPlot] Latent batch size must be 1, got {samples.shape[0]}. The grid itself provides the batch.")
 
+        if (x_type == "model" and len(x_values) > 1 or y_type == "model" and len(y_values) > 1) and model_2 is None:
+            raise ValueError("[Honda MegaPlot] The Model axis has two labels but nothing is connected to the Model 2 input.")
+
         base = {
+            "model": 0,
             "prompt": prompt or "",
             "lora_strength": lora_strength,
             "seed": seed,
@@ -276,7 +292,13 @@ class HondaMegaPlot(io.ComfyNode):
             return " ".join(parts)
 
         lora, lora_metadata = _load_lora(lora_name)
-        slg_model = _apply_slg(model, slg_single_layers, slg_double_layers, slg_start_percent, slg_end_percent)
+        input_models = [model, model_2]
+        slg_models = {}
+
+        def slg_model_for(model_index: int):
+            if model_index not in slg_models:
+                slg_models[model_index] = _apply_slg(input_models[model_index], slg_single_layers, slg_double_layers, slg_start_percent, slg_end_percent)
+            return slg_models[model_index]
         negative = _encode_prompt(clip, negative_prompt or "")
 
         positives = {}
@@ -287,10 +309,11 @@ class HondaMegaPlot(io.ComfyNode):
                 positives[text] = _encode_prompt(clip, text)
             return positives[text]
 
-        def model_for(strength: float):
-            if strength not in models:
-                models[strength] = _model_for_strength(slg_model, lora, lora_metadata, strength)
-            return models[strength]
+        def model_for(model_index: int, strength: float):
+            key = (model_index, strength)
+            if key not in models:
+                models[key] = _model_for_strength(slg_model_for(model_index), lora, lora_metadata, strength)
+            return models[key]
 
         cells = [cell_settings(x_value, y_value) for y_value in y_values for x_value in x_values]
 
@@ -314,7 +337,7 @@ class HondaMegaPlot(io.ComfyNode):
             if comfy is not None:
                 comfy.model_management.throw_exception_if_processing_interrupted()
             sampled = _sample_latent(
-                model_for(settings["lora_strength"]),
+                model_for(settings["model"], settings["lora_strength"]),
                 positive_for(full_prompt(settings["prompt"])),
                 negative,
                 dict(latent),
