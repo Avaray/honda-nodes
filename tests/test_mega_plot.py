@@ -157,3 +157,28 @@ def test_execute_model_axis_side_by_side(unbox, monkeypatch):
             axis_x={"axis_x": "model", "values": "A\nB"},
             axis_y={"axis_y": "prompt", "values": "sitting cat"},
         )
+
+
+def test_execute_prompts_input_overrides_prompt_axis(unbox, monkeypatch):
+    # LLM-generated list with numbering replaces the prompt axis values.
+    (_, _, _, row_labels), calls, _ = _fake_execute(
+        monkeypatch, unbox,
+        prompts_input="1. subject: sitting cat, symmetrical\n2) subject: red van, front view\n- subject: oak tree",
+    )
+    assert [prompt for _, prompt, _ in calls] == [
+        "pictogram of subject: sitting cat, symmetrical black on white",
+        "pictogram of subject: sitting cat, symmetrical black on white",
+        "pictogram of subject: red van, front view black on white",
+        "pictogram of subject: red van, front view black on white",
+        "pictogram of subject: oak tree black on white",
+        "pictogram of subject: oak tree black on white",
+    ]
+    assert row_labels == "sitting cat\nred van\noak tree"
+    with pytest.raises(ValueError, match="neither axis"):
+        _fake_execute(
+            monkeypatch, unbox,
+            axis_x={"axis_x": "seed", "values": "1"},
+            axis_y={"axis_y": "cfg", "values": "3"},
+            prompt="a cat",
+            prompts_input="subject: sitting cat",
+        )
