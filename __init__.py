@@ -71,6 +71,7 @@ from .nodes.text.text_split import HondaTextSplit
 from .nodes.text.text_switch import HondaTextSwitch
 
 # Tools nodes
+from .nodes.tools.batch_id import HondaBatchID
 from .nodes.tools.download_files import HondaDownloadFiles
 from .nodes.tools.http_request import HondaHttpRequest
 from .nodes.tools.print_to_console import HondaPrintToConsole
@@ -125,6 +126,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaApplyMetadataToFolder,
             HondaRenameByMetadata,
             HondaDownloadFiles,
+            HondaBatchID,
             HondaPrintToConsole,
             HondaHttpRequest,
             HondaArrayFromText,

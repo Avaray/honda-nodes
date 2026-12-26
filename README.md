@@ -14,7 +14,7 @@ At its core, this project is built around the integrated [IME](https://github.co
 - **Text**: Advanced text manipulation for formatting prompts and tags (Concatenate, Replace, Split, Switch, Case Switch, Regex/Fuzzy Match, Preview).
 - **Array**: Sorting and filtering newline-separated collections (Sort, Slice, Filter, For Each, Includes...).
 - **File System**: Native file and directory operations for managing batches (List Files, Move, Rename, Delete, Read, Path Normalization, Watch Folder, batch metadata apply, rename by metadata template).
-- **Tools**: Bulk file downloading (with optional SHA-256 verification) and HTTP requests directly from the node graph.
+- **Tools**: Bulk file downloading (with optional SHA-256 verification), HTTP requests directly from the node graph, and a Batch ID node that stamps every file from one run with a shared identifier.
 - **Logic**: Control flow and automation logic nodes (TODO: coming soon!).
 
 ## 🧪 Examples
