@@ -67,6 +67,38 @@ jobs:
               env.write(f"BUMPED={'true' if bumped else 'false'}\n")
           EOF
 
+      # A manual retry (or a re-resolved version) must not fail noisily
+      # when the registry already has this version. Fail open: any API
+      # problem leaves BUMPED untouched and publishing runs as before.
+      - name: Check if version already published
+        if: env.BUMPED == 'true'
+        env:
+          VERSION: ${{ env.VERSION }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request
+
+          version = os.environ["VERSION"]
+          req = urllib.request.Request(
+              "https://api.comfy.org/nodes/avaray/honda-nodes/versions",
+              headers={"Authorization": f"Bearer {os.environ['REGISTRY_TOKEN']}"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  data = json.load(resp)
+          except Exception as e:
+              print(f"Registry check failed ({e}); publishing anyway.")
+              raise SystemExit(0)
+          versions = data if isinstance(data, list) else data.get("versions", [])
+          published = [v.get("version") for v in versions if isinstance(v, dict)]
+          print(f"Registry versions: {published}")
+          if version in published:
+              print(f"Version {version} already published; skipping.")
+              with open(os.environ["GITHUB_ENV"], "a") as env:
+                  env.write("BUMPED=false\n")
+          EOF
+
       - name: Set up Python
         if: env.BUMPED == 'true'
         uses: actions/setup-python@v7
