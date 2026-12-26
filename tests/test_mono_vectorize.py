@@ -78,3 +78,16 @@ def test_execute_can_skip_saving(tmp_path):
     assert paths == []
     assert json.loads(report_json)["summary"] == {"converted": 1, "saved": 0}
     assert list(tmp_path.iterdir()) == []
+
+
+def test_frontend_reset_button_has_makumba_defaults():
+    from pathlib import Path
+
+    js = (
+        Path(__file__).resolve().parent.parent / "web" / "js" / "mono_vectorize.js"
+    ).read_text(encoding="utf-8")
+    assert "Reset to Makumba defaults" in js
+    assert "cleanup: 12" in js
+    assert "epsilon: 1.0" in js
+    assert 'threshold_mode: "auto (Otsu)"' in js
+    assert "serialize: false" in js
