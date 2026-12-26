@@ -33,6 +33,8 @@ This package is officially available in the [ComfyUI Registry](https://registry.
 4. Click **Install**.
 5. Restart ComfyUI.
 
+> If the version picker only offers **nightly**, your Manager's registry cache predates this release — update ComfyUI-Manager and restart ComfyUI, then pick the numbered registry version. It installs from a zip package and needs no `allow_git_url_install` setting (that is only required for git-based "nightly" installs).
+
 ### Method 2: Manual
 
 1. Clone this repository into your `ComfyUI/custom_nodes/` directory.
@@ -41,10 +43,10 @@ This package is officially available in the [ComfyUI Registry](https://registry.
     git clone --depth 1 https://github.com/Avaray/honda-nodes.git
     ```
 
-2. Install the Python dependencies (`jq` bindings and the `ime` Python module, published as `image-metadata-editor-py`) with your ComfyUI Python environment:
+2. Install the Python dependencies from the cloned folder, with your ComfyUI Python environment:
 
    ```bash
-   ..\..\..\python_embeded\python.exe -m pip install jq image-metadata-editor-py
+   pip install -r requirements.txt
    ```
 
 3. Restart ComfyUI.
