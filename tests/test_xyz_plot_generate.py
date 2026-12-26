@@ -91,6 +91,7 @@ def test_execute_grid_order_and_labels(honda, unbox, monkeypatch):
         ("subject: red van, side view", 1.0),
     ]
     assert all(kwargs["seed"] == 42 for _, _, kwargs in calls)
+    assert all("progress_callback" in kwargs for _, _, kwargs in calls)
     assert tuple(images.shape) == (4, 4, 4, 3)
     assert column_labels == "0.6\n1"
     assert row_labels == "sitting cat\nred van"

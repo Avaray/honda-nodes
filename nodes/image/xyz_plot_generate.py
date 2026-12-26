@@ -101,7 +101,7 @@ def _model_for_strength(model, lora, lora_metadata, strength: float):
     return model_lora
 
 
-def _sample_latent(model, positive, negative, latent, seed, steps, cfg, sampler_name, scheduler, denoise):
+def _sample_latent(model, positive, negative, latent, seed, steps, cfg, sampler_name, scheduler, denoise, progress_callback=None):
     """One cell, replicating BasicScheduler + CFGGuider + SamplerCustomAdvanced."""
     import comfy.sample
     import comfy.samplers
@@ -131,13 +131,19 @@ def _sample_latent(model, positive, negative, latent, seed, steps, cfg, sampler_
     noise = comfy.sample.prepare_noise(latent_image, seed, batch_inds)
     noise_mask = latent.get("noise_mask")
 
-    callback = None
+    preview_callback = None
     try:
         import latent_preview
 
-        callback = latent_preview.prepare_callback(model, sigmas.shape[-1] - 1, {})
+        preview_callback = latent_preview.prepare_callback(model, sigmas.shape[-1] - 1, {})
     except Exception:
-        callback = None
+        preview_callback = None
+
+    def callback(step, x0, x, total_steps):
+        if preview_callback is not None:
+            preview_callback(step, x0, x, total_steps)
+        if progress_callback is not None:
+            progress_callback()
     disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
 
     sampler = comfy.samplers.sampler_object(sampler_name)
@@ -242,7 +248,9 @@ class HondaXYZPlotGenerate(io.ComfyNode):
             import comfy.model_management
             import comfy.utils
 
-            progress = comfy.utils.ProgressBar(len(prompt_list) * len(strengths))
+            # Step-based progress across all cells, so the bar moves from
+            # the first sampling step instead of after the first cell.
+            progress = comfy.utils.ProgressBar(len(prompt_list) * len(strengths) * steps)
         except Exception:
             comfy = None
             progress = None
@@ -257,10 +265,9 @@ class HondaXYZPlotGenerate(io.ComfyNode):
                     cell_model, positive, negative, cell_latent,
                     seed=seed, steps=steps, cfg=cfg,
                     sampler_name=sampler_name, scheduler=scheduler, denoise=denoise,
+                    progress_callback=(lambda: progress.update(1)) if progress is not None else None,
                 )
                 images.append(_decode_latent(vae, sampled))
-                if progress is not None:
-                    progress.update(1)
 
         column_labels = "\n".join(format_strength(strength) for strength in strengths)
         return io.NodeOutput(_cat_images(images), column_labels, "\n".join(labels))
