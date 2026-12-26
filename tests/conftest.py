@@ -114,7 +114,7 @@ class _CustomType:
 io = types.SimpleNamespace()
 for _name in (
     "String", "Int", "Float", "Boolean", "Combo", "Image", "Mask", "Array",
-    "Latent", "Conditioning", "Model", "VAE", "CLIP",
+    "Latent", "Conditioning", "Model", "Vae", "Clip",
 ):
     setattr(io, _name, _io_type(_name))
 io.Custom = _CustomType

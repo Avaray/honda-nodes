@@ -177,8 +177,8 @@ class HondaXYZPlotGenerate(io.ComfyNode):
             description="Generates all cells of an XYZ comparison grid in one node: rows are prompts (one per line), columns are LoRA strengths. Seed and sampling settings stay fixed for a fair comparison. Connect the image batch and label outputs to the XYZ Plot node.",
             inputs=[
                 io.Model.Input("model", display_name="Model", tooltip="Diffusion model. Model patches applied upstream (e.g. Skip Layer Guidance) keep working; the LoRA is applied on a clone per strength."),
-                io.CLIP.Input("clip", display_name="CLIP"),
-                io.VAE.Input("vae", display_name="VAE"),
+                io.Clip.Input("clip", display_name="CLIP"),
+                io.Vae.Input("vae", display_name="VAE"),
                 io.Latent.Input("latent", display_name="Latent", tooltip="Empty latent defining the image size. Batch size must be 1; the same latent and seed are reused for every cell."),
                 io.Combo.Input("lora_name", options=_lora_names(), default=_NO_LORA, display_name="LoRA", tooltip="LoRA whose strength varies across columns. [none] generates without a LoRA (strengths still label the columns)."),
                 io.String.Input("lora_strengths", default="0.6, 0.8, 1.0, 1.2", display_name="LoRA Strengths", tooltip="Column values, separated by commas or spaces, e.g. '0.6, 0.8, 1.0, 1.2'."),
