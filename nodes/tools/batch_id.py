@@ -26,7 +26,7 @@ class HondaBatchID(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_BatchID",
-            display_name="🆔 Batch ID",
+            display_name="🛠️ Batch ID",
             category="⚡️ Honda Nodes/🛠️ Tools",
             description="Generates a fresh run identifier on every execution, e.g. 20261226-205312-a3f9. Connect it to a save node's filename input so all files from one run share the same ID.",
             inputs=[

@@ -195,7 +195,7 @@ class HondaXYZPlotGenerate(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_XYZPlotGenerate",
-            display_name="📊 XYZ Plot Generate",
+            display_name="🖼 XYZ Plot Generate",
             category="⚡️ Honda Nodes/🖼 Image",
             description="Generates all cells of an XYZ comparison grid in one node: rows are prompts (one per line), columns are LoRA strengths. Seed and sampling settings stay fixed for a fair comparison. Connect the image batch and label outputs to the XYZ Plot node.",
             inputs=[

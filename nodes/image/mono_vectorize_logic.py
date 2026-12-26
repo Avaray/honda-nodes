@@ -1,4 +1,4 @@
-"""Raster-to-SVG vectorization for mono-pictogram graphics.
+"""Makumba Algorithm: raster-to-SVG vectorization for mono-pictograms.
 
 The first implementation deliberately depends only on Pillow and NumPy.  It
 thresholds a generated raster, removes small artefacts, traces the foreground
@@ -18,6 +18,8 @@ import numpy as np
 from PIL import Image
 
 Point = tuple[float, float]
+
+ALGORITHM_NAME = "Makumba"
 
 
 @dataclass(frozen=True)

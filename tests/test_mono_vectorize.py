@@ -21,6 +21,7 @@ def test_schema_defaults_are_balanced_sweet_spot():
     schema = node.define_schema()
     inputs = {item.id: item for item in schema.inputs}
     assert schema.node_id == "Honda_MonoPictogramToSVG"
+    assert schema.display_name == "🖼 Mono Pictogram to SVG"
     assert schema.is_output_node is True
     assert inputs["cleanup"].kwargs["default"] == 12
     assert inputs["epsilon"].kwargs["default"] == 1.0
@@ -50,6 +51,7 @@ def test_execute_returns_svg_list_paths_and_report(tmp_path):
     assert paths[0].endswith("stylo-mono_00001.svg")
     assert paths[1].endswith("stylo-mono_00002.svg")
     report = json.loads(report_json)
+    assert report["algorithm"] == "Makumba"
     assert report["summary"] == {"converted": 2, "saved": 2}
     assert report["config"]["cleanup"] == 12
     assert report["config"]["epsilon"] == 1.0

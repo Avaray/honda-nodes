@@ -261,7 +261,7 @@ class HondaXYZPlot(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_XYZPlot",
-            display_name="📊 XYZ Plot",
+            display_name="🖼 XYZ Plot",
             category="⚡️ Honda Nodes/🖼 Image",
             description="Composes a batch of images into a labelled XYZ comparison grid: column labels (X axis) across the top, row labels (Y axis) down the side. Generate the variants in the workflow and batch them in row-major order.",
             inputs=[

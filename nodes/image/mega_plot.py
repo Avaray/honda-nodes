@@ -180,7 +180,7 @@ class HondaMegaPlot(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_MegaPlot",
-            display_name="📊 Mega Plot",
+            display_name="🖼 Mega Plot",
             category="⚡️ Honda Nodes/🖼 Image",
             description="All-in-one XYZ comparison plot: pick a parameter type and values for the X and Y axes (prompt, model, LoRA strength, seed, steps, CFG, sampler, scheduler, denoise), keep every other setting fixed, and get the labelled plot plus the cell image batch. Includes optional Skip Layer Guidance and prompt prefix/suffix.",
             inputs=[

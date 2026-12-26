@@ -12,7 +12,11 @@ import torch
 from comfy_api.latest import io
 from PIL import Image
 
-from .mono_vectorize_logic import MonoVectorizeConfig, vectorize_mono_image
+from .mono_vectorize_logic import (
+    ALGORITHM_NAME,
+    MonoVectorizeConfig,
+    vectorize_mono_image,
+)
 
 
 def _safe_prefix(value: str) -> str:
@@ -39,12 +43,12 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="Honda_MonoPictogramToSVG",
-            display_name="✒️ Mono Pictogram to SVG",
+            display_name="🖼 Mono Pictogram to SVG",
             category="⚡️ Honda Nodes/🖼 Image",
             description=(
                 "Vectorizes a black-on-white or transparent mono-pictogram "
                 "image batch into normalized currentColor SVG files. "
-                "Defaults use cleanup 12 and epsilon 1.0."
+                "Uses the Makumba Algorithm; defaults are cleanup 12 and epsilon 1.0."
             ),
             is_output_node=True,
             inputs=[
@@ -179,6 +183,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             files.append(entry)
 
         report = {
+            "algorithm": ALGORITHM_NAME,
             "family": "mono-pictogram",
             "config": {
                 "cleanup": int(cleanup),
