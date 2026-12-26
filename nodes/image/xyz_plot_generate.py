@@ -101,7 +101,7 @@ def _model_for_strength(model, lora, lora_metadata, strength: float):
     return model_lora
 
 
-def _sample_latent(model, positive, negative, latent, seed, steps, cfg, sampler_name, scheduler, denoise, progress_callback=None):
+def _sample_latent(model, positive, negative, latent, seed, steps, cfg, sampler_name, scheduler, denoise, progress_bar=None, progress_offset=0):
     """One cell, replicating BasicScheduler + CFGGuider + SamplerCustomAdvanced."""
     import comfy.sample
     import comfy.samplers
@@ -131,19 +131,25 @@ def _sample_latent(model, positive, negative, latent, seed, steps, cfg, sampler_
     noise = comfy.sample.prepare_noise(latent_image, seed, batch_inds)
     noise_mask = latent.get("noise_mask")
 
-    preview_callback = None
+    # One progress bar for the whole grid. latent_preview.prepare_callback
+    # would create a second, per-cell bar writing to the same node entry,
+    # which makes the UI total progress fight between cell and grid values.
+    previewer = None
     try:
         import latent_preview
 
-        preview_callback = latent_preview.prepare_callback(model, sigmas.shape[-1] - 1, {})
+        previewer = latent_preview.get_previewer(model.load_device, model.model.latent_format)
     except Exception:
-        preview_callback = None
+        previewer = None
 
     def callback(step, x0, x, total_steps):
-        if preview_callback is not None:
-            preview_callback(step, x0, x, total_steps)
-        if progress_callback is not None:
-            progress_callback()
+        if progress_bar is None:
+            return
+        preview_bytes = None
+        if previewer is not None:
+            preview_latent = x0.tensors[0] if getattr(x0, "is_nested", False) else x0
+            preview_bytes = previewer.decode_latent_to_preview_image("JPEG", preview_latent)
+        progress_bar.update_absolute(progress_offset + step + 1, preview=preview_bytes)
     disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
 
     sampler = comfy.samplers.sampler_object(sampler_name)
@@ -256,6 +262,7 @@ class HondaXYZPlotGenerate(io.ComfyNode):
             progress = None
 
         images = []
+        cell_index = 0
         for positive in positives:
             for cell_model in models:
                 if comfy is not None:
@@ -265,9 +272,10 @@ class HondaXYZPlotGenerate(io.ComfyNode):
                     cell_model, positive, negative, cell_latent,
                     seed=seed, steps=steps, cfg=cfg,
                     sampler_name=sampler_name, scheduler=scheduler, denoise=denoise,
-                    progress_callback=(lambda: progress.update(1)) if progress is not None else None,
+                    progress_bar=progress, progress_offset=cell_index * steps,
                 )
                 images.append(_decode_latent(vae, sampled))
+                cell_index += 1
 
         column_labels = "\n".join(format_strength(strength) for strength in strengths)
         return io.NodeOutput(_cat_images(images), column_labels, "\n".join(labels))
