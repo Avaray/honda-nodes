@@ -9,7 +9,7 @@ At its core, this project is built around the integrated [IME](https://github.co
 ## ✨ Features
 
 - **Metadata (Core)**: Extract, write, wipe, copy, and convert image metadata securely without touching image pixels. Native integration with the fast `ime` backend. Includes Metadata Diff and ComfyUI workflow embed/extract.
-- **Image**: Custom Image Load and Save nodes with built-in metadata support and watermarking capabilities.
+- **Image**: Custom Image Load and Save nodes with built-in metadata support and watermarking capabilities, plus an XYZ Plot node that composes a batch of images into a labelled comparison grid (column/row axis labels, title, cell scaling) in the spirit of the Automatic1111/Forge XYZ Plot script.
 - **JSON**: Powerful JSON parsing and manipulation to handle complex metadata structures (Get/Set/Delete keys, Merge objects, Validate, Preview).
 - **Text**: Advanced text manipulation for formatting prompts and tags (Concatenate, Replace, Split, Switch, Case Switch, Regex/Fuzzy Match, Preview).
 - **Array**: Sorting and filtering newline-separated collections (Sort, Slice, Filter, For Each, Includes...).

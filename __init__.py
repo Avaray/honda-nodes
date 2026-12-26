@@ -42,6 +42,7 @@ from .nodes.image.load_image import HondaLoadImage
 from .nodes.image.preview_image import HondaPreviewImage
 from .nodes.image.save_image import HondaSaveImage
 from .nodes.image.watermark import HondaWatermarkLoad, HondaWatermarkText
+from .nodes.image.xyz_plot import HondaXYZPlot
 from .nodes.json.json_delete_key import HondaJSONDeleteKey
 from .nodes.json.json_get_value import HondaJSONGetValue
 from .nodes.json.json_merge import HondaJSONMerge
@@ -98,6 +99,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaWatermarkLoad,
             HondaWatermarkText,
             HondaImageSize,
+            HondaXYZPlot,
             HondaJSONGetValue,
             HondaJSONSetKey,
             HondaJSONDeleteKey,
