@@ -16,7 +16,7 @@ def test_svg_preview_schema_and_payload():
     assert schema.inputs[4].kwargs["default"] is False
     assert [item.id for item in schema.inputs] == [
         "svg", "svg_paths", "background", "thumbnail_size",
-        "show_small_sizes", "show_filenames",
+        "show_small_sizes", "show_filenames", "original_image", "show_originals",
     ]
 
     out = preview.HondaSVGPreview.execute(
@@ -43,3 +43,17 @@ def test_svg_preview_frontend_renders_vector_images():
     assert "data:image/svg+xml" in js
     assert "SMALL_SIZES = [24, 32, 48, 64, 128]" in js
     assert "serialize: false" in js
+
+
+def test_svg_preview_side_by_side_original():
+    import numpy as np
+
+    batch = np.zeros((1, 4, 4, 3), dtype=np.float32)
+    batch[0, :, :, :] = 1.0
+    out = preview.HondaSVGPreview.execute(
+        ["<svg>one</svg>"], [[]], ["white"], [160], [False], [True],
+        [batch], [True],
+    )
+    payload = out.ui["honda_svg_preview"][0]
+    assert payload["show_originals"] is True
+    assert payload["items"][0]["original"].startswith("data:image/png;base64,")

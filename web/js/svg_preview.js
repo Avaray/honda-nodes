@@ -38,7 +38,7 @@ function renderPreview(container, payload) {
     const grid = document.createElement("div");
     grid.style.cssText = [
         "display:grid",
-        `grid-template-columns:repeat(auto-fill,minmax(${thumb + 16}px,1fr))`,
+        `grid-template-columns:repeat(auto-fill,minmax(${(payload.show_originals ? thumb * 2 + 28 : thumb + 16)}px,1fr))`,
         "gap:8px",
         "padding:6px",
         "overflow:auto",
@@ -51,8 +51,27 @@ function renderPreview(container, payload) {
         card.style.cssText = "border:1px solid var(--border-color,#444);border-radius:6px;padding:6px;box-sizing:border-box;background:var(--comfy-input-bg,#222);";
 
         const main = document.createElement("div");
-        main.style.cssText = `display:flex;justify-content:center;align-items:center;background:${backgroundCss(background)};border-radius:4px;padding:6px;box-sizing:border-box;`;
-        main.appendChild(svgImage(item.svg, thumb, background));
+        main.style.cssText = "display:flex;gap:6px;justify-content:center;align-items:stretch;";
+        const makePanel = (label, image) => {
+            const panel = document.createElement("div");
+            panel.style.cssText = `flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;background:${backgroundCss(background)};border-radius:4px;padding:6px;box-sizing:border-box;min-width:0;`;
+            panel.appendChild(image);
+            const caption = document.createElement("span");
+            caption.textContent = label;
+            caption.style.cssText = `font-size:10px;color:${background === "black" ? "#fff" : "#555"};`;
+            panel.appendChild(caption);
+            return panel;
+        };
+        if (payload.show_originals && item.original) {
+            const original = document.createElement("img");
+            original.src = item.original;
+            original.alt = "Original preview";
+            original.style.cssText = `width:${thumb}px;height:${thumb}px;max-width:100%;object-fit:contain;display:block;`;
+            main.appendChild(makePanel("Original", original));
+            main.appendChild(makePanel("SVG", svgImage(item.svg, thumb, background)));
+        } else {
+            main.appendChild(makePanel("SVG", svgImage(item.svg, thumb, background)));
+        }
         card.appendChild(main);
 
         if (payload.show_small_sizes) {

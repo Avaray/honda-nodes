@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import os
+from io import BytesIO
 from typing import Any
 
+import numpy as np
 from comfy_api.latest import io
+from PIL import Image
 
 
 def _first(value: Any, default: Any) -> Any:
@@ -22,6 +26,42 @@ def _string_list(value: Any) -> list[str]:
     if isinstance(value, (list, tuple)):
         return [str(item) for item in value if item is not None]
     return [str(value)]
+
+
+def _image_frames(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    # With is_input_list=True, one IMAGE batch arrives as [tensor].
+    if isinstance(value, list):
+        if len(value) == 1 and getattr(value[0], "ndim", None) == 4:
+            return list(value[0])
+        frames = []
+        for item in value:
+            if getattr(item, "ndim", None) == 4:
+                frames.extend(list(item))
+            elif item is not None:
+                frames.append(item)
+        return frames
+    if getattr(value, "ndim", None) == 4:
+        return list(value)
+    return [value]
+
+
+def _frame_data_uri(frame: Any) -> str:
+    array = frame.cpu().numpy() if hasattr(frame, "cpu") else np.asarray(frame)
+    array = np.clip(255.0 * array, 0, 255).astype(np.uint8)
+    if array.ndim == 2:
+        image = Image.fromarray(array, mode="L")
+    elif array.shape[2] == 1:
+        image = Image.fromarray(array[:, :, 0], mode="L")
+    elif array.shape[2] >= 4:
+        image = Image.fromarray(array[:, :, :4], mode="RGBA")
+    else:
+        image = Image.fromarray(array[:, :, :3], mode="RGB")
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
 
 
 def _path_list(value: Any) -> list[str]:
@@ -82,6 +122,17 @@ class HondaSVGPreview(io.ComfyNode):
                     default=True,
                     display_name="Show Filenames",
                 ),
+                io.Image.Input(
+                    "original_image",
+                    optional=True,
+                    display_name="Original Image",
+                    tooltip="Optional original image batch for side-by-side comparison.",
+                ),
+                io.Boolean.Input(
+                    "show_originals",
+                    default=False,
+                    display_name="Show Originals Side by Side",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -97,9 +148,13 @@ class HondaSVGPreview(io.ComfyNode):
         thumbnail_size: Any = 160,
         show_small_sizes: Any = False,
         show_filenames: Any = True,
+        original_image: Any = None,
+        show_originals: Any = False,
     ) -> io.NodeOutput:
         svgs = _string_list(svg)
         paths = _path_list(svg_paths)
+        show_originals_value = bool(_first(show_originals, False))
+        originals = _image_frames(original_image) if show_originals_value else []
         items = []
         for index, svg_text in enumerate(svgs):
             path = paths[index] if index < len(paths) else ""
@@ -108,6 +163,11 @@ class HondaSVGPreview(io.ComfyNode):
                     "svg": svg_text,
                     "filename": os.path.basename(path) if path else f"SVG {index + 1}",
                     "path": path,
+                    "original": (
+                        _frame_data_uri(originals[index])
+                        if index < len(originals)
+                        else ""
+                    ),
                 }
             )
         payload = {
@@ -116,5 +176,6 @@ class HondaSVGPreview(io.ComfyNode):
             "thumbnail_size": int(_first(thumbnail_size, 160)),
             "show_small_sizes": bool(_first(show_small_sizes, False)),
             "show_filenames": bool(_first(show_filenames, True)),
+            "show_originals": show_originals_value,
         }
         return io.NodeOutput(svgs, ui={"honda_svg_preview": [payload]})
