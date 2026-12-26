@@ -13,6 +13,7 @@ def test_svg_preview_schema_and_payload():
     # io.Array.Input is a generic socket input and does not accept
     # force_input in real ComfyUI; passing it breaks node registration.
     assert "force_input" not in schema.inputs[1].kwargs
+    assert schema.inputs[4].kwargs["default"] is False
     assert [item.id for item in schema.inputs] == [
         "svg", "svg_paths", "background", "thumbnail_size",
         "show_small_sizes", "show_filenames",

@@ -74,7 +74,7 @@ class HondaSVGPreview(io.ComfyNode):
                 ),
                 io.Boolean.Input(
                     "show_small_sizes",
-                    default=True,
+                    default=False,
                     display_name="Show 24-128 px Sizes",
                 ),
                 io.Boolean.Input(
@@ -95,7 +95,7 @@ class HondaSVGPreview(io.ComfyNode):
         svg_paths: Any = None,
         background: Any = "white",
         thumbnail_size: Any = 160,
-        show_small_sizes: Any = True,
+        show_small_sizes: Any = False,
         show_filenames: Any = True,
     ) -> io.NodeOutput:
         svgs = _string_list(svg)
@@ -114,7 +114,7 @@ class HondaSVGPreview(io.ComfyNode):
             "items": items,
             "background": str(_first(background, "white")),
             "thumbnail_size": int(_first(thumbnail_size, 160)),
-            "show_small_sizes": bool(_first(show_small_sizes, True)),
+            "show_small_sizes": bool(_first(show_small_sizes, False)),
             "show_filenames": bool(_first(show_filenames, True)),
         }
         return io.NodeOutput(svgs, ui={"honda_svg_preview": [payload]})
