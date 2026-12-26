@@ -74,6 +74,7 @@ from .nodes.text.text_switch import HondaTextSwitch
 from .nodes.tools.batch_id import HondaBatchID
 from .nodes.tools.download_files import HondaDownloadFiles
 from .nodes.tools.http_request import HondaHttpRequest
+from .nodes.tools.model_keywords_finder import HondaModelKeywordsFinder
 from .nodes.tools.print_to_console import HondaPrintToConsole
 
 
@@ -129,6 +130,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaBatchID,
             HondaPrintToConsole,
             HondaHttpRequest,
+            HondaModelKeywordsFinder,
             HondaArrayFromText,
             HondaArrayToText,
             HondaArrayGetItem,
