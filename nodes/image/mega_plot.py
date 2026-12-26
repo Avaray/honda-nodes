@@ -14,6 +14,7 @@ LoRA strengths) nodes remain for workflows that prefer them; Mega Plot
 reuses their generation and composition cores.
 """
 
+import logging
 import re
 
 import numpy as np
@@ -304,7 +305,12 @@ class HondaMegaPlot(io.ComfyNode):
 
         images = []
         progress_offset = 0
-        for settings in cells:
+        for cell_index, settings in enumerate(cells):
+            logging.info(
+                "[Honda MegaPlot] cell %d/%d: %s=%s, %s=%s (lora_strength=%s, seed=%s, steps=%s, cfg=%s, sampler=%s, scheduler=%s, denoise=%s)",
+                cell_index + 1, len(cells), AXIS_LABELS[y_type], settings[y_type], AXIS_LABELS[x_type], settings[x_type],
+                settings["lora_strength"], settings["seed"], settings["steps"], settings["cfg"], settings["sampler"], settings["scheduler"], settings["denoise"],
+            )
             if comfy is not None:
                 comfy.model_management.throw_exception_if_processing_interrupted()
             sampled = _sample_latent(

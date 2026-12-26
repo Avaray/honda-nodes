@@ -17,6 +17,7 @@ SkipLayerGuidanceDiTSimple); the LoRA is applied on a clone of it per
 strength, so upstream model patches keep working.
 """
 
+import logging
 import re
 
 import folder_paths
@@ -264,7 +265,8 @@ class HondaXYZPlotGenerate(io.ComfyNode):
         images = []
         cell_index = 0
         for positive in positives:
-            for cell_model in models:
+            for strength, cell_model in zip(strengths, models, strict=True):
+                logging.info("[Honda XYZPlotGenerate] cell %d/%d: lora_strength=%s", cell_index + 1, len(positives) * len(models), strength)
                 if comfy is not None:
                     comfy.model_management.throw_exception_if_processing_interrupted()
                 cell_latent = dict(latent)
