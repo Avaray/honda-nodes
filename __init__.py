@@ -43,6 +43,7 @@ from .nodes.image.mega_plot import HondaMegaPlot
 from .nodes.image.mono_vectorize import HondaMonoPictogramToSVG
 from .nodes.image.preview_image import HondaPreviewImage
 from .nodes.image.save_image import HondaSaveImage
+from .nodes.image.svg_preview import HondaSVGPreview
 from .nodes.image.watermark import HondaWatermarkLoad, HondaWatermarkText
 from .nodes.image.xyz_plot import HondaXYZPlot
 from .nodes.image.xyz_plot_generate import HondaXYZPlotGenerate
@@ -108,6 +109,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaXYZPlotGenerate,
             HondaMegaPlot,
             HondaMonoPictogramToSVG,
+            HondaSVGPreview,
             HondaJSONGetValue,
             HondaJSONSetKey,
             HondaJSONDeleteKey,

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+
+- **SVG Preview** node: displays SVG strings as a vector thumbnail grid with optional filenames, white/black/transparent background, and 24-128 px readability sizes.
 - **New node — Mono Pictogram to SVG**: uses the Makumba Algorithm to vectorize a black-on-white or transparent mono-pictogram image batch into normalized `currentColor` SVG files with even-odd negative space. Balanced defaults are cleanup area 12 and simplify epsilon 1.0; outputs the SVG strings as a list, saved paths, and a JSON metrics report. The node panel includes a Reset to Makumba defaults button.
 - **New node — XYZ Plot**: composes a batch of images into a labelled comparison grid with column (X) and row (Y) axis labels, an optional title, row-major or column-major ordering, cell scaling and configurable colors, gaps and padding.
 - **New node — XYZ Plot Generate**: generates every cell of an XYZ grid in a single node (rows = prompts, one per line; columns = LoRA strengths) with a fixed seed and sampling settings, replacing one sampler branch per cell. Outputs the image batch plus row/column label strings for the XYZ Plot node; upstream model patches such as Skip Layer Guidance keep working.
