@@ -103,11 +103,36 @@ def expand_template(
             return expand_once(bag(f"file:{name}", lists[name]).draw(), depth + 1)
 
         def choice_sub(match: re.Match) -> str:
-            options = [o.strip() for o in match.group(1).split("|")]
+            body = match.group(1)
+            # Multi-pick, dynamicprompts style: {2$$, $$a|b|c} picks two
+            # distinct options joined by the separator; {1-3$$, $$a|b|c}
+            # picks a random count in the range. Plain {a|b|c} picks one.
+            pick = re.match(r"^(\d+)(?:-(\d+))?\$\$(.*?)\$\$(.*)$", body, re.DOTALL)
+            if pick:
+                low = int(pick.group(1))
+                high = int(pick.group(2)) if pick.group(2) else low
+                separator = pick.group(3)
+                options = [o.strip() for o in pick.group(4).split("|") if o.strip()]
+                if not options:
+                    return ""
+                count = rng.randint(low, high) if high > low else low
+                count = max(1, min(count, len(options)))
+                chosen: list[str] = []
+                seen: set[str] = set()
+                attempts = 0
+                while len(chosen) < count and attempts < count * 20:
+                    attempts += 1
+                    option = bag(f"choice:{body}", options).draw()
+                    if option in seen:
+                        continue
+                    seen.add(option)
+                    chosen.append(expand_once(option, depth + 1))
+                return separator.join(chosen)
+            options = [o.strip() for o in body.split("|")]
             options = [o for o in options if o]
             if not options:
                 return ""
-            return expand_once(bag(f"choice:{match.group(1)}", options).draw(), depth + 1)
+            return expand_once(bag(f"choice:{body}", options).draw(), depth + 1)
 
         text = FILE_RE.sub(file_sub, text)
         return CHOICE_RE.sub(choice_sub, text)
@@ -167,7 +192,7 @@ class HondaWildcards(io.ComfyNode):
                     default="subject: {cat|dog|fox}, one pictogram {animal} seen from the front",
                     multiline=True,
                     display_name="Template",
-                    tooltip="Prompt template. {a|b|c} picks one option; __name__ picks one line from name.txt in the Wildcards Folder. List entries may contain further choices/references.",
+                    tooltip="Prompt template. {a|b|c} picks one option; {2$$, $$a|b|c} picks two distinct options joined by the separator ({1-3$$, $$...} for a random count); __name__ picks one line from name.txt in the Wildcards Folder. List entries may contain further choices/references.",
                 ),
                 io.String.Input(
                     "wildcards_folder",

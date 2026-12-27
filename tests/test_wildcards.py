@@ -1,7 +1,6 @@
 """Tests for the Wildcards node logic (no ComfyUI needed)."""
 
 import pytest
-
 from conftest import mod
 
 wildcards = mod("nodes.text.wildcards")
@@ -82,3 +81,20 @@ def test_node_execute_outputs_lists():
     assert len(prompts) == 4 and len(names) == 4
     assert text.splitlines() == prompts
     assert all(p.endswith("; style: mono") for p in prompts)
+
+
+def test_multi_pick_two_distinct_options():
+    prompts = expand_template("{2$$ and $$__monsters__|__dungeon__|__magic__}",
+                              {"monsters": ["dragon"], "dungeon": ["trap pit"], "magic": ["fireball"]},
+                              6, seed=5)
+    for prompt in prompts:
+        parts = prompt.split(" and ")
+        assert len(parts) == 2 and parts[0] != parts[1]
+
+
+def test_multi_pick_range_and_separator():
+    prompts = expand_template("{1-3$$, $$a|b|c|d}", {}, 20, seed=2)
+    for prompt in prompts:
+        parts = prompt.split(", ")
+        assert 1 <= len(parts) <= 3
+        assert len(set(parts)) == len(parts)
