@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw
 Point = tuple[float, float]
 
 ALGORITHM_NAME = "Macumba"
-ALGORITHM_VERSION = "2.3.0"
+ALGORITHM_VERSION = "2.4.0"
 
 
 @dataclass(frozen=True)
@@ -100,6 +100,21 @@ class MonoVectorizeConfig:
     # collection is heterogeneous or no prior is supplied.
     collection_prior: tuple[float, float] | None = None
     small_size_polish: bool = False
+    # Fair-curve candidate: continuity split anchors are moved to a
+    # local quadratic (Savitzky-Golay) estimate of the intended stroke
+    # instead of sitting exactly on the noisy pixel boundary, control
+    # distances are regularised toward the clothoid-like chord/3, and
+    # spans may deviate a little further before splitting.  Long limb
+    # edges then read as one fair curve instead of a chain of bumps
+    # faithfully following raster noise.
+    # Passed its TEST-24 gate (legs 00009 commands 147 -> 102 and
+    # glitches 23 -> 16, topology totals unchanged, IoU32 median up),
+    # so it is on by default from Macumba v2.4.0.  The per-loop gate
+    # in _optimal_loop_path keeps the standard path whenever the fair
+    # candidate does not earn its smoothing.
+    fair_curve: bool = True
+    fair_curve_tolerance: float = 1.6
+    fair_curve_window: float = 12.0
 
 
 @dataclass(frozen=True)
@@ -1172,12 +1187,56 @@ def _optimal_loop_path(
         for position in range(len(indices))
     ]
     info = {"continuity_accepted": False, "continuity_repairs": 0,
-            "intent_accepted": False}
+            "intent_accepted": False, "fair_accepted": False}
     start = vertices[0]
     if config.continuity and config.smooth:
-        start, segments, vertices, accepted, repairs = _continuity_refit(
-            loop, indices, vertices, segments, config
-        )
+        if config.fair_curve:
+            # Per-loop fair-curve gate: the fair candidate must earn its
+            # smoothing.  It wins only when heading fairness improves
+            # materially (or the loop simplifies a lot without getting
+            # less fair), topology is unchanged and render-back IoU
+            # stays within a small explicit budget versus the standard
+            # continuity path.  Detailed small loops where smoothing
+            # would erase intended structure keep the standard path.
+            pruned = _prune_glitch_vertices(loop, indices, config)
+            std = _continuity_refit(
+                loop, indices, list(vertices), list(segments),
+                replace(config, fair_curve=False), pruned_indices=pruned,
+            )
+            fair = _continuity_refit(
+                loop, indices, list(vertices), list(segments), config,
+                pruned_indices=pruned,
+            )
+            std_sampled = _sample_segments(std[0], std[1])
+            fair_sampled = _sample_segments(fair[0], fair[1])
+            std_iou = _loop_iou(loop, std_sampled, config.canvas_size)
+            fair_iou = _loop_iou(loop, fair_sampled, config.canvas_size)
+            std_fairness = _fairness_score(std[0], std[1])
+            fair_fairness = _fairness_score(fair[0], fair[1])
+            topology_same = _loop_topology(
+                fair_sampled, config.canvas_size
+            ) == _loop_topology(std_sampled, config.canvas_size)
+            earns = (
+                fair_fairness <= std_fairness * 0.92
+                or (
+                    len(fair[1]) <= 0.85 * len(std[1])
+                    and fair_fairness <= std_fairness
+                )
+            )
+            if (
+                topology_same
+                and earns
+                and fair_iou >= std_iou - 0.0035
+                and len(fair[1]) <= len(std[1]) + max(2, len(std[1]) // 10)
+            ):
+                start, segments, vertices, accepted, repairs = fair
+                info["fair_accepted"] = True
+            else:
+                start, segments, vertices, accepted, repairs = std
+        else:
+            start, segments, vertices, accepted, repairs = _continuity_refit(
+                loop, indices, vertices, segments, config
+            )
         info["continuity_accepted"] = accepted
         info["continuity_repairs"] = repairs
     if config.intent_dp and config.smooth:
@@ -1348,6 +1407,56 @@ def _smoothed_anchor(chain: list[Point], position: int, scale: float) -> Point:
     return (point[0] + offset[0], point[1] + offset[1])
 
 
+def _fair_anchor(
+    chain: list[Point], position: int, scale: float, window: float
+) -> Point:
+    """Quadratic local estimate of the intended stroke at an anchor.
+
+    A weighted quadratic fit of x(s), y(s) over +/- ``window`` px of arc
+    (Savitzky-Golay) preserves genuine curvature trend while averaging
+    out the one-pixel raster noise that otherwise becomes a visible
+    bump at every continuity split anchor.  Movement is capped.
+    """
+
+    point = chain[position]
+    limit = window * scale
+    offsets: list[float] = [0.0]
+    points: list[Point] = [point]
+    for direction in (-1, 1):
+        travelled = 0.0
+        index = position
+        while 0 <= index + direction < len(chain):
+            nxt = index + direction
+            step = math.dist(chain[index], chain[nxt])
+            travelled += step
+            if travelled > limit:
+                break
+            offsets.append(direction * travelled)
+            points.append(chain[nxt])
+            index = nxt
+    if len(points) < 7:
+        return _smoothed_anchor(chain, position, scale)
+    s_values = np.asarray(offsets, dtype=np.float64)
+    coords = np.asarray(points, dtype=np.float64)
+    weights = np.maximum(0.05, 1.0 - np.abs(s_values) / max(limit, 1e-9))
+    design = np.column_stack([np.ones_like(s_values), s_values, s_values**2])
+    weighted = design * np.sqrt(weights)[:, None]
+    try:
+        coeffs, *_ = np.linalg.lstsq(
+            weighted, coords * np.sqrt(weights)[:, None], rcond=None
+        )
+    except np.linalg.LinAlgError:
+        return _smoothed_anchor(chain, position, scale)
+    estimate = coeffs[0]
+    offset = estimate - np.asarray(point)
+    distance = float(np.hypot(*offset))
+    cap = 1.6 * scale
+    if distance > cap and distance > 0:
+        offset = offset * cap / distance
+    moved = np.asarray(point) + offset
+    return (float(moved[0]), float(moved[1]))
+
+
 def _fit_predictive_span(
     chain: list[Point],
     config: MonoVectorizeConfig,
@@ -1375,13 +1484,18 @@ def _fit_predictive_span(
     span = chain[start_position : end_position + 1]
     if len(span) < 2:
         return []
+    fair = config.fair_curve
     start = (
-        _smoothed_anchor(chain, start_position, scale)
+        _fair_anchor(chain, start_position, scale, config.fair_curve_window)
+        if move_start and fair
+        else _smoothed_anchor(chain, start_position, scale)
         if move_start
         else chain[start_position]
     )
     end = (
-        _smoothed_anchor(chain, end_position, scale)
+        _fair_anchor(chain, end_position, scale, config.fair_curve_window)
+        if move_end and fair
+        else _smoothed_anchor(chain, end_position, scale)
         if move_end
         else chain[end_position]
     )
@@ -1397,7 +1511,7 @@ def _fit_predictive_span(
             (points[:, 0] - start[0]) * direction[1]
             - (points[:, 1] - start[1]) * direction[0]
         )
-        if float(deviations.max(initial=0.0)) <= 0.8 * scale:
+        if float(deviations.max(initial=0.0)) <= (1.1 if fair else 0.8) * scale:
             return [("L", end)]
 
     start_tangent = _predicted_tangent(chain, start_position, scale)
@@ -1428,6 +1542,13 @@ def _fit_predictive_span(
     vector = np.array(
         [basis1 @ (rhs @ tangent1), -(basis2 @ (rhs @ tangent2))]
     )
+    if fair:
+        # Clothoid prior: control distances near chord/3 give near-
+        # constant curvature; penalise wild asymmetry that reads as
+        # heading wiggle even when endpoints and tangents are fair.
+        ridge = 0.20 * np.diag(matrix).copy()
+        matrix = matrix + np.diag(ridge)
+        vector = vector + ridge * (chord / 3.0)
     try:
         alpha1, alpha2 = np.linalg.solve(matrix, vector)
     except np.linalg.LinAlgError:
@@ -1446,7 +1567,11 @@ def _fit_predictive_span(
         ((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=2)
     ).min(axis=1)
     split = int(np.argmax(distances))
-    tolerance = config.continuity_tolerance * scale
+    tolerance = (
+        max(config.continuity_tolerance, config.fair_curve_tolerance)
+        if fair
+        else config.continuity_tolerance
+    ) * scale
     if (
         float(distances[split]) > tolerance
         and arc > 12.0 * scale
@@ -1457,11 +1582,11 @@ def _fit_predictive_span(
         return _fit_predictive_span(
             chain, config, scale,
             start_position=start_position, end_position=middle,
-            move_start=move_start, move_end=False, depth=depth + 1,
+            move_start=move_start, move_end=fair, depth=depth + 1,
         ) + _fit_predictive_span(
             chain, config, scale,
             start_position=middle, end_position=end_position,
-            move_start=False, move_end=move_end, depth=depth + 1,
+            move_start=fair, move_end=move_end, depth=depth + 1,
         )
     return [("C", control1, control2, end)]
 
@@ -1758,6 +1883,7 @@ def _continuity_refit(
     vertices: list[Point],
     segments: list[Segment],
     config: MonoVectorizeConfig,
+    pruned_indices: list[int] | None = None,
 ) -> tuple[Point, list[Segment], list[Point], bool, int]:
     """Refit smooth runs between persistent corners with predicted tangents.
 
@@ -1770,7 +1896,8 @@ def _continuity_refit(
     original_segments = segments
     if len(indices) < 4 or len(loop) < 24:
         return vertices[0], segments, vertices, False, 0
-    pruned_indices = _prune_glitch_vertices(loop, indices, config)
+    if pruned_indices is None:
+        pruned_indices = _prune_glitch_vertices(loop, indices, config)
     if pruned_indices != indices:
         indices = pruned_indices
         vertices = [loop[index] for index in indices]
@@ -2673,6 +2800,10 @@ def vectorize_mono_image(
         raise ValueError("fairness_iou_budget must not be negative")
     if config.intent_dp_byte_weight < 0:
         raise ValueError("intent_dp_byte_weight must not be negative")
+    if config.fair_curve_tolerance < 0:
+        raise ValueError("fair_curve_tolerance must not be negative")
+    if config.fair_curve_window <= 0:
+        raise ValueError("fair_curve_window must be positive")
     if config.intent_dp_curvature_weight < 0:
         raise ValueError("intent_dp_curvature_weight must not be negative")
 
@@ -2721,6 +2852,7 @@ def vectorize_mono_image(
     segment_count = 0
     continuity_accepted_loops = 0
     continuity_repairs = 0
+    fair_accepted_loops = 0
     intent_accepted_loops = 0
     mdl_merges = 0
     polish_accepted_loops = 0
@@ -2772,6 +2904,7 @@ def vectorize_mono_image(
                     scaled = base_scaled
             continuity_accepted_loops += int(loop_info["continuity_accepted"])
             continuity_repairs += int(loop_info["continuity_repairs"])
+            fair_accepted_loops += int(loop_info.get("fair_accepted", False))
             intent_accepted_loops += int(loop_info.get("intent_accepted", False))
             mode = (
                 "optimal+intent"
@@ -2852,6 +2985,7 @@ def vectorize_mono_image(
         "segment_count": segment_count,
         "continuity_accepted_loops": continuity_accepted_loops,
         "continuity_repairs": continuity_repairs,
+        "fair_accepted_loops": fair_accepted_loops,
         "intent_accepted_loops": intent_accepted_loops,
         "mdl_merges": mdl_merges,
         "coverage_mean_shift_px": round(coverage_mean_shift, 4),

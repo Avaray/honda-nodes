@@ -43,6 +43,9 @@ const MACUMBA_DEFAULTS = {
     semantic_detail_protection: true,
     collection_grammar: false,
     small_size_polish: false,
+    fair_curve: true,
+    fair_curve_tolerance: 1.6,
+    fair_curve_window: 12.0,
 };
 
 function resetMacumbaDefaults(node) {
@@ -73,7 +76,7 @@ app.registerExtension({
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = "Reset to Macumba defaults";
-            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, Macumba v2.3.0 optimal path, line continuity and save enabled";
+            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, Macumba v2.4.0 optimal path, line continuity and save enabled";
             button.style.cssText = [
                 "width:100%",
                 "padding:6px 10px",

@@ -251,6 +251,20 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     "small_size_polish", default=False, display_name="Small-Size Polish (candidate)",
                     tooltip="SDF-gradient polish gated by IoU512/IoU32 rollback.",
                 ),
+                io.Boolean.Input(
+                    "fair_curve", default=True, display_name="Fair Curve",
+                    tooltip="Macumba v2.4.0: fair-curve anchors for long smooth limb edges, gated per loop against the standard continuity path.",
+                ),
+                io.Float.Input(
+                    "fair_curve_tolerance", default=1.6, min=0.0, max=20.0, step=0.1,
+                    display_name="Fair Curve Tolerance",
+                    tooltip="Deviation allowed before a fair-curve span splits.",
+                ),
+                io.Float.Input(
+                    "fair_curve_window", default=12.0, min=1.0, max=128.0, step=1.0,
+                    display_name="Fair Curve Window",
+                    tooltip="Arc-length window (px at 512) for the quadratic fair-anchor estimate.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -302,6 +316,9 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         semantic_detail_protection: bool = True,
         collection_grammar: bool = False,
         small_size_polish: bool = False,
+        fair_curve: bool = True,
+        fair_curve_tolerance: float = 1.6,
+        fair_curve_window: float = 12.0,
     ) -> io.NodeOutput:
         config = MonoVectorizeConfig(
             canvas_size=int(canvas_size),
@@ -340,6 +357,9 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             semantic_detail_protection=bool(semantic_detail_protection),
             collection_grammar=bool(collection_grammar),
             small_size_polish=bool(small_size_polish),
+            fair_curve=bool(fair_curve),
+            fair_curve_tolerance=float(fair_curve_tolerance),
+            fair_curve_window=float(fair_curve_window),
         )
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
@@ -424,6 +444,9 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "semantic_detail_protection": bool(semantic_detail_protection),
                 "collection_grammar": bool(collection_grammar),
                 "small_size_polish": bool(small_size_polish),
+                "fair_curve": bool(fair_curve),
+                "fair_curve_tolerance": float(fair_curve_tolerance),
+                "fair_curve_window": float(fair_curve_window),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,
