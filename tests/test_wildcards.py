@@ -54,8 +54,9 @@ def test_load_wildcard_lists_skips_comments_and_blanks(tmp_path):
     (sub / "jobs.txt").write_text("doctor\n", encoding="utf-8")
     lists = load_wildcard_lists(str(tmp_path))
     assert lists == {"animals": ["cat", "dog"], "people/jobs": ["doctor"]}
-    assert load_wildcard_lists("") == {}
-    assert load_wildcard_lists(str(tmp_path / "missing")) == {}
+    # Empty/missing folder falls back to the bundled starter lists.
+    assert "animals" in load_wildcard_lists("")
+    assert "animals" in load_wildcard_lists(str(tmp_path / "missing"))
 
 
 def test_prompt_names_from_subject_and_deduped():

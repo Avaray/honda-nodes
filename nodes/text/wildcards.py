@@ -46,7 +46,11 @@ def load_wildcard_lists(folder: str) -> dict[str, list[str]]:
     lists: dict[str, list[str]] = {}
     base = Path(folder).expanduser() if folder.strip() else None
     if base is None or not base.is_dir():
-        return lists
+        # Fall back to the starter lists bundled with the pack, so the node
+        # works out of the box before the user sets up their own folder.
+        base = Path(__file__).resolve().parents[2] / "wildcards" / "mono-pictogram"
+        if not base.is_dir():
+            return lists
     for path in sorted(base.rglob("*.txt")):
         key = path.relative_to(base).with_suffix("").as_posix()
         entries = []
@@ -169,7 +173,7 @@ class HondaWildcards(io.ComfyNode):
                     "wildcards_folder",
                     default="",
                     display_name="Wildcards Folder",
-                    tooltip="Folder with wildcard list files (one entry per line, .txt). Subfolders work as __sub/name__. Leave empty if the template only uses {a|b|c} choices.",
+                    tooltip="Folder with wildcard list files (one entry per line, .txt). Subfolders work as __sub/name__. Empty or missing folder falls back to the starter lists bundled with honda-nodes.",
                 ),
                 io.Int.Input(
                     "count",
