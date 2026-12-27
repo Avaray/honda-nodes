@@ -71,6 +71,7 @@ from .nodes.text.text_preview import HondaTextPreview
 from .nodes.text.text_replace import HondaTextReplace
 from .nodes.text.text_split import HondaTextSplit
 from .nodes.text.text_switch import HondaTextSwitch
+from .nodes.text.wildcards import HondaWildcards
 
 # Tools nodes
 from .nodes.tools.batch_id import HondaBatchID
@@ -91,6 +92,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaTextSwitch,
             HondaTextCaseSwitch,
             HondaTextPreview,
+            HondaWildcards,
             HondaExtractMetadata,
             HondaWriteMetadata,
             HondaConvertMetadataFormat,
