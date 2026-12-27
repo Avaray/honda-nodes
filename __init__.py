@@ -37,6 +37,7 @@ from .nodes.fs.read_file import HondaReadFile
 from .nodes.fs.rename_by_metadata import HondaRenameByMetadata
 from .nodes.fs.rename_file import HondaRenameFile
 from .nodes.fs.watch_folder import HondaWatchFolder
+from .nodes.image.flat_vectorize import HondaFlatToSVG
 from .nodes.image.image_size import HondaImageSize
 from .nodes.image.load_image import HondaLoadImage
 from .nodes.image.mega_plot import HondaMegaPlot
@@ -111,6 +112,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaXYZPlotGenerate,
             HondaMegaPlot,
             HondaMonoPictogramToSVG,
+            HondaFlatToSVG,
             HondaSVGPreview,
             HondaJSONGetValue,
             HondaJSONSetKey,

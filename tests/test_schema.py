@@ -19,7 +19,7 @@ def _node_classes(honda):
 
 def test_entrypoint_registers_all_nodes(honda):
     classes = _node_classes(honda)
-    assert len(classes) == 63
+    assert len(classes) == 64
     for cls in classes:
         assert issubclass(cls, stub_io.ComfyNode), cls.__name__
 

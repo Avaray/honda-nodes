@@ -6,11 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+
+- **New node — Flat to SVG (Macumba Color v0.1.0)**: vectorizes flat colour batches (thick dark outline, pastel fills, transparent or white background) into normalized SVG files. The outline is separated into its own top layer, fill colours are quantized to a small palette (deterministic weighted k-means, default 14 colours), small regions merge into neighbours, fills tuck under the outline, and every region is traced with the Macumba Mono core (optimal path, line continuity, fair-curve, compact serializer). Toggleable palette/outline/cleanup/tuck/continuity/fair-curve/compact options, Reset to Macumba Color defaults button, Parallel Workers (default 1), SVG list + paths + JSON report with colour/region/command counts and render-back silhouette IoU / colour MAE. Validated on a 53-graphic flat test set (median 7.2 KB, 594 commands, IoU 0.9928, colour MAE 6.14).
+
 ### Changed
 
 - **Macumba Mono speed**: profile-guided Python optimisation with identical SVG output — edge-segment caching across prune/refit/fair passes, vectorised DP edge costs, whole-image run-length labelling, fair-curve pre-gate before raster gates, and vectorised cubic sampling. Mono Pictogram to SVG gains a **Parallel Workers** input (default 1 = sequential; >1 uses spawn worker processes for batches).
 
-- **Macumba naming**: the project remains **Macumba** (evoking black magic) as an umbrella with two engines — **Macumba Mono** for black-and-white character silhouettes and mono-pictograms (the current v2.4.0 engine used by Mono Pictogram to SVG) and **Macumba Color** for flat/colour graphics (planned, not implemented yet). Documentation only; no behaviour or version change.
+- **Macumba naming**: the project remains **Macumba** (evoking black magic) as an umbrella with two engines — **Macumba Mono** for black-and-white character silhouettes and mono-pictograms (the current v2.4.0 engine used by Mono Pictogram to SVG) and **Macumba Color** for flat/colour graphics (prototype v0.1.0 in Flat to SVG). Documentation only; no behaviour or version change.
 
 ### Added
 
