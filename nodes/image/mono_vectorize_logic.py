@@ -52,7 +52,7 @@ class MonoVectorizeConfig:
     # persistent corners jointly, with multiscale predicted tangents, so a
     # one-pixel restarted-stroke glitch does not become a tangent break.
     continuity: bool = True
-    continuity_tolerance: float = 2.5
+    continuity_tolerance: float = 1.6
     continuity_min_run: float = 10.0
     # Candidate v2.2 stages (toggleable, version stays 2.1.0 until Dawid
     # accepts them): compact SVG path serialization with error-aware
@@ -64,6 +64,13 @@ class MonoVectorizeConfig:
     mdl_merge: bool = False
     mdl_merge_tolerance: float = 0.9
     mdl_merge_weight: float = 0.5
+    # Curve fairness: a cubic must not overshoot the boundary chain it
+    # replaces (a one-pixel staircase step otherwise becomes a visible
+    # S-wave on long near-straight silhouette edges), and continuity
+    # acceptance weighs heading fairness against a small, explicit
+    # render-back IoU budget instead of fidelity to pixel staircases.
+    curve_fairness: bool = True
+    fairness_iou_budget: float = 0.005
 
 
 @dataclass(frozen=True)
@@ -780,11 +787,29 @@ def _optimal_edge_segment(
         (points[:, 0] - points[0, 0]) * chord[1]
         - (points[:, 1] - points[0, 1]) * chord[0]
     ) / length
+    chain_deviation = float(deviations.max(initial=0.0))
     if (
-        float(deviations.max(initial=0.0)) > config.optimal_curve_deviation * scale
+        chain_deviation > config.optimal_curve_deviation * scale
         and length > 10.0 * scale
     ):
-        return _fit_edge_cubic(chain)
+        cubic = _fit_edge_cubic(chain)
+        if config.curve_fairness:
+            # Overshoot guard: free-control least squares turns a single
+            # staircase step into an S-wave whose deviation from the chord
+            # exceeds the boundary chain's own deviation.  Such a cubic is
+            # less fair than the straight line it replaces.
+            sampled = np.asarray(
+                _sample_segments(chain[0], [cubic]), dtype=np.float64
+            )
+            sampled_deviation = np.abs(
+                (sampled[:, 0] - points[0, 0]) * chord[1]
+                - (sampled[:, 1] - points[0, 1]) * chord[0]
+            ) / length
+            if float(sampled_deviation.max(initial=0.0)) > (
+                chain_deviation + 0.15 * scale
+            ):
+                return ("L", end)
+        return cubic
     return ("L", end)
 
 
@@ -1119,6 +1144,44 @@ def _open_run_score(start: Point, segments: list[Segment]) -> float:
     return score
 
 
+def _fairness_score(start: Point, segments: list[Segment]) -> float:
+    """Heading-wiggle score: deviation from locally smoothed heading.
+
+    Tangent-jump scores are blind to low-frequency waviness whose joins
+    each turn by only a few degrees, yet the eye reads that waviness as a
+    ragged line.  Sampling the path every few pixels and comparing each
+    heading with a circular moving average over roughly +/-16 px measures
+    exactly that oscillation, while a genuinely turning smooth curve
+    stays close to its local average heading.
+    """
+
+    points = _sample_segments(start, segments)
+    if len(points) < 3:
+        return 0.0
+    resampled = [points[0]]
+    travelled = 0.0
+    for first, second in zip(points, points[1:], strict=False):
+        travelled += math.dist(first, second)
+        if travelled >= 4.0:
+            resampled.append(second)
+            travelled = 0.0
+    if len(resampled) < 3:
+        return 0.0
+    headings = [
+        math.atan2(second[1] - first[1], second[0] - first[0])
+        for first, second in zip(resampled, resampled[1:], strict=False)
+    ]
+    total = 0.0
+    for index, heading in enumerate(headings):
+        window = headings[max(0, index - 4) : index + 5]
+        average = math.atan2(
+            sum(math.sin(item) for item in window),
+            sum(math.cos(item) for item in window),
+        )
+        total += abs((heading - average + math.pi) % (2 * math.pi) - math.pi)
+    return math.degrees(total)
+
+
 def _chain_deviation(
     chain: list[Point], start: Point, segments: list[Segment]
 ) -> float:
@@ -1314,6 +1377,30 @@ def _prune_glitch_vertices(
         removals += 1
     return indices
 
+def _loop_topology(points: list[Point], canvas_size: int) -> tuple[int, int]:
+    """Component/hole counts of a sampled closed loop rasterised alone."""
+
+    if len(points) < 3:
+        return (0, 0)
+    min_x = max(0, int(math.floor(min(point[0] for point in points))) - 2)
+    min_y = max(0, int(math.floor(min(point[1] for point in points))) - 2)
+    max_x = min(canvas_size, int(math.ceil(max(point[0] for point in points))) + 3)
+    max_y = min(canvas_size, int(math.ceil(max(point[1] for point in points))) + 3)
+    image = Image.new("L", (max(1, max_x - min_x), max(1, max_y - min_y)), 0)
+    ImageDraw.Draw(image).polygon(
+        [(x - min_x, y - min_y) for x, y in points], fill=255
+    )
+    mask = np.asarray(image) > 0
+    _, areas, _ = _label_components(mask)
+    _, background_areas, touches = _label_components(~mask)
+    holes = sum(
+        1
+        for area, border in zip(background_areas, touches, strict=True)
+        if not border and area >= 4
+    )
+    return (len([area for area in areas if area >= 4]), holes)
+
+
 def _continuity_refit(
     loop: list[Point],
     indices: list[int],
@@ -1436,6 +1523,15 @@ def _continuity_refit(
     candidate_score = _continuity_score(
         start_vertex, candidate, corner_vertices
     )
+    if config.curve_fairness:
+        # Fairness is part of the objective, not a tie-breaker: a candidate
+        # that removes heading wiggle wins even when its tangent-jump
+        # score merely ties, and it may spend a small explicit IoU budget
+        # to stop following pixel staircases.
+        original_score += 0.05 * _fairness_score(
+            original_vertices[0], original_segments
+        )
+        candidate_score += 0.05 * _fairness_score(start_vertex, candidate)
     if candidate_score >= original_score:
         if vertices != original_vertices:
             return vertices[0], segments, vertices, True, _repairs
@@ -1446,7 +1542,18 @@ def _continuity_refit(
     candidate_iou = _loop_iou(
         loop, _sample_segments(start_vertex, candidate), config.canvas_size
     )
-    if candidate_iou < original_iou - 0.0025:
+    iou_budget = config.fairness_iou_budget if config.curve_fairness else 0.0025
+    if len(candidate) > 0.7 * len(original_segments):
+        # The full fairness budget is earned only by a candidate that
+        # genuinely simplifies the loop; a marginal refit may not spend it.
+        iou_budget = min(iou_budget, 0.002)
+    topology_changed = _loop_topology(
+        _sample_segments(start_vertex, candidate), config.canvas_size
+    ) != _loop_topology(
+        _sample_segments(original_vertices[0], original_segments),
+        config.canvas_size,
+    )
+    if topology_changed or candidate_iou < original_iou - iou_budget:
         if vertices != original_vertices:
             return vertices[0], segments, vertices, True, _repairs
         return original_vertices[0], original_segments, original_vertices, False, 0
@@ -1985,6 +2092,8 @@ def vectorize_mono_image(
         raise ValueError("mdl_merge_tolerance must not be negative")
     if config.mdl_merge_weight < 0:
         raise ValueError("mdl_merge_weight must not be negative")
+    if config.fairness_iou_budget < 0:
+        raise ValueError("fairness_iou_budget must not be negative")
 
     loops = _boundary_loops(mask) if config.optimal_path else _marching_squares(mask)
     transformed: list[list[Point]] = []

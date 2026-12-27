@@ -26,13 +26,15 @@ const MACUMBA_DEFAULTS = {
     optimal_path_max_span: 400,
     optimal_curve_deviation: 0.7,
     continuity: true,
-    continuity_tolerance: 2.5,
+    continuity_tolerance: 1.6,
     continuity_min_run: 10.0,
     compact_path: true,
     compact_precision: 0.1,
     mdl_merge: false,
     mdl_merge_tolerance: 0.9,
     mdl_merge_weight: 0.5,
+    curve_fairness: true,
+    fairness_iou_budget: 0.005,
 };
 
 function resetMacumbaDefaults(node) {

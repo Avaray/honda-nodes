@@ -30,13 +30,15 @@ def test_schema_defaults_are_balanced_sweet_spot():
     assert inputs["optimal_path_max_span"].kwargs["default"] == 400
     assert inputs["optimal_curve_deviation"].kwargs["default"] == 0.7
     assert inputs["continuity"].kwargs["default"] is True
-    assert inputs["continuity_tolerance"].kwargs["default"] == 2.5
+    assert inputs["continuity_tolerance"].kwargs["default"] == 1.6
     assert inputs["continuity_min_run"].kwargs["default"] == 10.0
     assert inputs["compact_path"].kwargs["default"] is True
     assert inputs["compact_precision"].kwargs["default"] == 0.1
     assert inputs["mdl_merge"].kwargs["default"] is False
     assert inputs["mdl_merge_tolerance"].kwargs["default"] == 0.9
     assert inputs["mdl_merge_weight"].kwargs["default"] == 0.5
+    assert inputs["curve_fairness"].kwargs["default"] is True
+    assert inputs["fairness_iou_budget"].kwargs["default"] == 0.005
     assert schema.outputs[0].kwargs.get("is_output_list") is True
 
 
@@ -111,9 +113,10 @@ def test_frontend_reset_button_has_macumba_defaults():
     assert "epsilon: 1.0" in js
     assert "optimal_path: true" in js
     assert "continuity: true" in js
-    assert "continuity_tolerance: 2.5" in js
+    assert "continuity_tolerance: 1.6" in js
     assert "compact_path: true" in js
     assert "mdl_merge: false" in js
+    assert "curve_fairness: true" in js
     assert 'threshold_mode: "auto (Otsu)"' in js
     assert "serialize: false" in js
 
