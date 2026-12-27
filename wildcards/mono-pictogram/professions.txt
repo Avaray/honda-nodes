@@ -1,0 +1,95 @@
+knight armor sword
+wizard robe staff
+archer hood bow
+rogue hood daggers
+paladin holy shield
+necromancer dark robe
+druid leaf cloak
+bard lute hat
+monk robes staff
+barbarian fur axe
+viking helmet axe
+samurai armor katana
+ninja mask shuriken
+pirate hat sword
+cowboy hat revolver
+astronaut suit
+scientist lab coat flask
+doctor coat stethoscope
+nurse uniform cap
+teacher book glasses
+chef hat pan
+baker bread tray
+farmer pitchfork hat
+fisherman rod hat
+miner helmet pickaxe
+blacksmith apron hammer
+carpenter saw wood
+electrician wires helmet
+plumber wrench cap
+mechanic wrench overalls
+painter palette beret
+photographer camera
+musician guitar
+singer microphone
+dancer tutu
+athlete medal
+boxer gloves
+swimmer goggles cap
+cyclist helmet bike
+skier goggles poles
+climber rope helmet
+firefighter helmet hose
+policeman badge cap
+soldier helmet rifle
+pilot cap goggles
+sailor cap anchor
+postman bag letters
+librarian books glasses
+gardener watering can
+barber scissors comb
+tailor needle thread
+shoemaker shoe hammer
+jeweler gem loupe
+alchemist flask goggles
+herbalist mortar leaves
+hunter bow cloak
+trapper snare hat
+scout binoculars backpack
+explorer map compass
+archaeologist brush fossil
+geologist hammer rocks
+astronomer telescope
+chemist test tubes
+biologist microscope
+engineer blueprint helmet
+architect ruler building
+programmer laptop code
+designer pen tablet
+writer typewriter
+journalist notebook camera
+detective magnifier hat
+spy sunglasses earpiece
+thief mask bag
+assassin hood blade
+mercenary sword coins
+gladiator helmet trident
+centurion helmet shield
+pharaoh headdress
+emperor crown robe
+queen crown gown
+king crown scepter
+princess tiara dress
+prince crown cape
+jester hat bells
+bard feather cap
+witch hat broom
+warlock horns robe
+shaman mask feathers
+priest robes cross
+nun habit
+monk bald robes
+rabbi hat scroll
+imam cap beads
+guru turban
+yogi lotus pose

@@ -1,0 +1,98 @@
+fire flame element
+water drop element
+earth rock element
+air wind swirl element
+lightning bolt element
+ice crystal element
+nature leaf element
+light sun element
+darkness moon element
+arcane rune element
+poison skull element
+steam cloud element
+lava magma element
+mud splash element
+sand hourglass element
+snowflake element
+rain cloud element
+storm cloud lightning
+rainbow arc element
+volcano fire earth
+geyser water steam
+waterfall element
+tornado air element
+earthquake crack element
+tsunami wave element
+wildfire forest element
+blizzard snow element
+hail storm element
+fog mist element
+dew drop leaf
+frost fern crystal
+ember sparks
+smoke swirl
+ash pile
+charcoal logs
+magma core earth
+crystal earth gem
+metal ingot element
+gold element symbol
+silver element symbol
+copper element symbol
+iron element symbol
+mercury liquid element
+sulfur yellow crystal
+phosphorus glow
+oxygen bubbles
+hydrogen atom
+helium balloon
+carbon diamond
+silicon chip
+uranium radiation symbol
+plutonium radiation
+acid flask corrosive
+alkaline base flask
+salt crystals
+sugar crystals
+oil drop
+gas flame burner
+plasma ball
+antimatter sphere
+dark matter swirl
+gravity well
+magnet poles
+electric circuit
+battery charge
+solar energy panel
+wind turbine energy
+hydro dam energy
+geothermal steam
+nuclear cooling tower
+fusion reactor core
+elemental golem fire
+elemental golem water
+elemental golem earth
+elemental golem air
+fire and water yin yang
+four elements circle
+five elements pentagram
+magicka spell elements row
+fire shield bubble
+water shield bubble
+earth shield rocks
+air shield tornado
+lightning shield sparks
+ice shield crystal
+arcane shield runes
+life healing element heart
+death element skull
+shield element barrier
+haste speed element
+slow time element
+invisibility element eye
+teleport element portal
+summon element circle
+charm element hearts
+fear element ghost
+confusion element spiral
+silence element muted bell

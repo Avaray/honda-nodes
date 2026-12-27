@@ -1,0 +1,58 @@
+person running
+person jumping
+person swimming
+person climbing a ladder
+person lifting a heavy box
+person pushing a cart
+person pulling a rope
+person digging with a shovel
+person reading a book
+person writing a letter
+person painting a picture
+person playing guitar
+person taking a photo
+person watering plants
+person fishing
+person cooking in a pot
+person riding a bicycle
+person rowing a boat
+person skiing downhill
+person skating on ice
+person dancing with raised arms
+person singing with a microphone
+person sleeping in a bed
+person eating a meal
+person drinking coffee
+person waving hello
+person pointing forward
+person holding an umbrella
+person carrying a backpack
+person building a house
+person repairing a car
+person planting a tree
+person feeding a cat
+person walking a dog
+person flying a kite
+person meditating cross-legged
+person lifting weights
+person doing a handstand
+person falling down
+person kneeling and praying
+person celebrating with raised arms
+two people shaking hands
+two people hugging
+person helping another person stand up
+person giving a gift
+person holding a baby
+person pushing a wheelchair
+person with crutches walking
+person looking through binoculars
+person holding a lantern
+person opening a door
+person climbing stairs
+person sitting on a chair
+person working at a computer
+person talking on a phone
+person exercising with dumbbells
+person stretching arms upward
+person balancing on one leg

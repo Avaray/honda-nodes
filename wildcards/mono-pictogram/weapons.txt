@@ -1,0 +1,74 @@
+sword
+katana
+dagger
+axe
+battle axe
+war hammer
+mace
+club
+spear
+halberd
+bow and arrow
+crossbow
+shield
+round shield
+tower shield
+pistol
+revolver
+rifle
+shotgun
+sniper rifle
+machine gun
+rocket launcher
+grenade
+bomb
+dynamite
+landmine
+flamethrower
+chainsaw
+whip
+nunchaku
+bo staff
+trident
+scythe
+sickle
+claw weapon
+brass knuckles
+throwing knife
+shuriken
+kunai
+boomerang
+slingshot
+blowgun
+cannon
+mortar
+tank cannon
+laser gun
+plasma rifle
+energy sword
+lightsaber
+magic staff
+magic wand
+spell book weapon
+poison dagger
+flaming sword
+ice sword
+lightning spear
+holy sword
+demon sword
+bone sword
+crystal sword
+golden gun
+crossbow bolt
+arrow quiver
+bullet
+missile
+torpedo
+depth charge
+molotov cocktail
+smoke bomb
+flashbang
+taser
+pepper spray
+baton
+riot shield

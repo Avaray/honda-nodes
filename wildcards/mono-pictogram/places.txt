@@ -1,0 +1,87 @@
+castle on hill
+tower wizard
+lighthouse on rocks
+windmill field
+barn farm
+church village
+temple mountain
+pagoda garden
+pyramid desert
+igloo snow
+tent camp forest
+cabin woods
+lighthouse storm
+bridge river
+dam waterfall
+harbor boats
+airport runway
+train station
+subway entrance
+bus stop
+gas station
+hospital building
+school building
+library building
+museum building
+theater stage
+cinema screen
+stadium arena
+gym building
+pool swimming
+beach umbrella
+island palm tree
+volcano island
+iceberg ocean
+desert dunes cactus
+jungle ruins
+swamp hut
+cave entrance
+mine entrance
+quarry rocks
+factory chimneys
+power plant
+wind farm turbines
+solar farm panels
+greenhouse plants
+observatory dome
+planetarium dome
+spaceport launch
+underwater city dome
+floating island castle
+treehouse
+mushroom house
+gingerbread house
+haunted mansion
+vampire castle
+dragon lair cave
+elf tree city
+dwarf mountain hall
+orc fortress
+goblin village huts
+pirate ship harbor
+viking village
+samurai castle
+ninja dojo
+knight castle gate
+wizard tower library
+witch hut swamp
+alchemist laboratory
+blacksmith forge
+tavern inn sign
+market square stalls
+guild hall banner
+arena colosseum
+dungeon entrance
+portal stone circle
+standing stones
+ancient ruins columns
+sunken temple
+sky temple clouds
+crystal palace
+ice palace
+fire temple lava
+water temple waterfall
+earth temple cave
+air temple floating
+shadow temple dark
+light temple sun

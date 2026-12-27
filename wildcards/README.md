@@ -8,7 +8,7 @@ the template as `__name__` (subfolders as `__sub/name__`).
 ## mono-pictogram/
 
 English subject lists for mono-pictogram icon generation:
-`animals`, `jobs`, `objects`, `actions`. Example template:
+`animals`, `jobs`, `objects`, `actions`, `people-actions`, `dungeon`, `monsters`, `survival`, `cyborgs-robots`, `heroes-powers`, `weapons`, `combat`, `magic`, `potions-healing`, `supernatural`, `space`, `pain-injuries`, `rpg-ui`, `logos-letters`, `symbols`, `elements`, `food`, `places`, `nature-weather`, `professions` (over 1,500 subjects in total). Example template:
 
 ```
 subject: {__jobs__ __actions__|__animals__|__objects__}, one solid black pictogram figure seen from the front, symmetrical composition, large clearly readable shapes, a few large white negative-space details, only the main subject

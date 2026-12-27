@@ -1,0 +1,115 @@
+health bar heart
+mana bar crystal
+stamina bar lightning
+experience star level up
+gold coins pile
+gem diamond
+treasure chest loot
+inventory backpack
+equipment sword and shield icons
+skill tree branches
+quest scroll exclamation mark
+quest marker question mark
+map with path and X
+compass rose
+minimap radar
+campfire save point
+checkpoint flag
+respawn portal
+game over skull
+victory trophy
+achievement medal
+rank crown
+guild banner
+party members icons
+character portrait frame
+class icons sword bow staff
+race icons elf dwarf orc
+stats chart bars
+dice roll critical
+card deck game
+turn timer hourglass
+cooldown clock
+buff arrow up
+debuff arrow down
+poison status skull bubble
+stun status stars
+sleep status Zzz
+freeze status ice cube
+burn status flame
+bleed status blood drop
+shield armor stat
+attack sword stat
+defense shield stat
+speed boot stat
+luck clover stat
+charisma speech bubble
+intelligence brain stat
+strength muscle arm
+dexterity feather
+wisdom owl
+constitution heart
+critical hit burst
+damage numbers burst
+combo counter flames
+combo x10 textless burst
+boss health bar skull
+dungeon key icon
+locked door icon
+unlock padlock open
+settings gear
+cogwheel options
+pause button
+play button
+save floppy disk
+load folder
+exit door arrow
+chat bubble
+emote happy face
+emote angry face
+emote heart eyes
+friend list people
+guild chat banner
+trade handshake coins
+auction hammer
+shop sign bag
+crafting anvil hammer
+enchanting table runes
+alchemy station flask
+cooking station pot
+fishing rod icon
+mining pickaxe icon
+woodcutting axe icon
+herbalism leaf icon
+skinning knife icon
+lockpicking icon
+stealth eye closed
+detection eye open
+aggro exclamation monster
+loot bag
+rare drop sparkle
+legendary item glow
+epic item purple glow
+common item gray
+quest complete checkmark
+daily quest calendar
+weekly reward chest
+battle pass ticket
+season pass crown
+leaderboard podium
+arena crossed swords
+raid boss dragon icon
+dungeon entrance icon
+world boss skull crown
+pet companion icon
+mount horse icon
+flying mount dragon icon
+teleport stone
+hearthstone home
+summoning stone
+resurrection stone angel
+repair hammer anvil
+upgrade arrow anvil
+soulbound lock heart
+bound item chain
+durability broken sword
