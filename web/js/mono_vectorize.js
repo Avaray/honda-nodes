@@ -2,8 +2,8 @@ import { app } from "../../../scripts/app.js";
 
 const NODE_TYPE = "Honda_MonoPictogramToSVG";
 
-// Makumba defaults. Keep in sync with nodes/image/mono_vectorize.py.
-const MAKUMBA_DEFAULTS = {
+// Macumba defaults. Keep in sync with nodes/image/mono_vectorize.py.
+const MACUMBA_DEFAULTS = {
     filename_prefix: "mono-pictogram",
     output_directory: "",
     save_svg: true,
@@ -28,12 +28,17 @@ const MAKUMBA_DEFAULTS = {
     continuity: true,
     continuity_tolerance: 2.5,
     continuity_min_run: 10.0,
+    compact_path: true,
+    compact_precision: 0.1,
+    mdl_merge: false,
+    mdl_merge_tolerance: 0.9,
+    mdl_merge_weight: 0.5,
 };
 
-function resetMakumbaDefaults(node) {
+function resetMacumbaDefaults(node) {
     for (const widget of node.widgets ?? []) {
-        if (!(widget.name in MAKUMBA_DEFAULTS)) continue;
-        const value = MAKUMBA_DEFAULTS[widget.name];
+        if (!(widget.name in MACUMBA_DEFAULTS)) continue;
+        const value = MACUMBA_DEFAULTS[widget.name];
         widget.value = value;
         widget.callback?.call(widget, value, app.canvas, node, null, null);
     }
@@ -57,8 +62,8 @@ app.registerExtension({
 
             const button = document.createElement("button");
             button.type = "button";
-            button.textContent = "Reset to Makumba defaults";
-            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, Makumba v2.1.0 optimal path, line continuity and save enabled";
+            button.textContent = "Reset to Macumba defaults";
+            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, Macumba v2.1.0 optimal path, line continuity and save enabled";
             button.style.cssText = [
                 "width:100%",
                 "padding:6px 10px",
@@ -69,11 +74,11 @@ app.registerExtension({
                 "cursor:pointer",
                 "font:inherit",
             ].join(";");
-            button.addEventListener("click", () => resetMakumbaDefaults(node));
+            button.addEventListener("click", () => resetMacumbaDefaults(node));
             container.appendChild(button);
 
             const widget = node.addDOMWidget(
-                "makumba_reset_defaults",
+                "macumba_reset_defaults",
                 "div",
                 container,
                 {

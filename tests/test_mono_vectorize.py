@@ -32,6 +32,11 @@ def test_schema_defaults_are_balanced_sweet_spot():
     assert inputs["continuity"].kwargs["default"] is True
     assert inputs["continuity_tolerance"].kwargs["default"] == 2.5
     assert inputs["continuity_min_run"].kwargs["default"] == 10.0
+    assert inputs["compact_path"].kwargs["default"] is True
+    assert inputs["compact_precision"].kwargs["default"] == 0.1
+    assert inputs["mdl_merge"].kwargs["default"] is False
+    assert inputs["mdl_merge_tolerance"].kwargs["default"] == 0.9
+    assert inputs["mdl_merge_weight"].kwargs["default"] == 0.5
     assert schema.outputs[0].kwargs.get("is_output_list") is True
 
 
@@ -58,12 +63,15 @@ def test_execute_returns_svg_list_paths_and_report(tmp_path):
     assert paths[0].endswith("stylo-mono_00001.svg")
     assert paths[1].endswith("stylo-mono_00002.svg")
     report = json.loads(report_json)
-    assert report["algorithm"] == "Makumba"
+    assert report["algorithm"] == "Macumba"
     assert report["algorithm_version"] == "2.1.0"
     assert report["config"]["optimal_path"] is True
     assert report["config"]["continuity"] is True
     assert "continuity_accepted_loops" in report["files"][0]["metrics"]
     assert "continuity_repairs" in report["files"][0]["metrics"]
+    assert report["config"]["compact_path"] is True
+    assert report["config"]["mdl_merge"] is False
+    assert "mdl_merges" in report["files"][0]["metrics"]
     assert report["summary"] == {"converted": 2, "saved": 2}
     assert report["config"]["cleanup"] == 12
     assert report["config"]["epsilon"] == 1.0
@@ -92,23 +100,25 @@ def test_execute_can_skip_saving(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_frontend_reset_button_has_makumba_defaults():
+def test_frontend_reset_button_has_macumba_defaults():
     from pathlib import Path
 
     js = (
         Path(__file__).resolve().parent.parent / "web" / "js" / "mono_vectorize.js"
     ).read_text(encoding="utf-8")
-    assert "Reset to Makumba defaults" in js
+    assert "Reset to Macumba defaults" in js
     assert "cleanup: 12" in js
     assert "epsilon: 1.0" in js
     assert "optimal_path: true" in js
     assert "continuity: true" in js
     assert "continuity_tolerance: 2.5" in js
+    assert "compact_path: true" in js
+    assert "mdl_merge: false" in js
     assert 'threshold_mode: "auto (Otsu)"' in js
     assert "serialize: false" in js
 
 
-def test_adaptive_makumba_defaults_and_render_back_metrics():
+def test_adaptive_macumba_defaults_and_render_back_metrics():
     logic = mod("nodes.image.mono_vectorize_logic")
     config = logic.MonoVectorizeConfig()
     assert config.corner_detection is True

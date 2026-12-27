@@ -1,4 +1,4 @@
-"""Makumba Algorithm: raster-to-SVG vectorization for mono-pictograms.
+"""Macumba Algorithm: raster-to-SVG vectorization for mono-pictograms.
 
 The first implementation deliberately depends only on Pillow and NumPy.  It
 thresholds a generated raster, removes small artefacts, traces the foreground
@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 
 Point = tuple[float, float]
 
-ALGORITHM_NAME = "Makumba"
+ALGORITHM_NAME = "Macumba"
 ALGORITHM_VERSION = "2.1.0"
 
 
@@ -48,12 +48,22 @@ class MonoVectorizeConfig:
     optimal_path_penalty: float = 1.1
     optimal_path_max_span: int = 400
     optimal_curve_deviation: float = 0.7
-    # Continuity stage (Makumba v2.1.0): refit smooth runs between
+    # Continuity stage (Macumba v2.1.0): refit smooth runs between
     # persistent corners jointly, with multiscale predicted tangents, so a
     # one-pixel restarted-stroke glitch does not become a tangent break.
     continuity: bool = True
     continuity_tolerance: float = 2.5
     continuity_min_run: float = 10.0
+    # Candidate v2.2 stages (toggleable, version stays 2.1.0 until Dawid
+    # accepts them): compact SVG path serialization with error-aware
+    # coordinate quantization, and perceptual MDL node merging that removes
+    # a join only when the saved bytes/commands outweigh the multiscale
+    # shape, curvature and topology risk.
+    compact_path: bool = True
+    compact_precision: float = 0.1
+    mdl_merge: bool = False
+    mdl_merge_tolerance: float = 0.9
+    mdl_merge_weight: float = 0.5
 
 
 @dataclass(frozen=True)
@@ -1525,6 +1535,387 @@ def _choose_loop_path(
     return start, segments, best_name, best_iou
 
 
+
+def _segment_end(segment: Segment) -> Point:
+    return segment[-1]
+
+
+def _segment_tangents(start: Point, segment: Segment) -> tuple[Point, Point]:
+    """Start/end tangent direction vectors of one segment."""
+    if segment[0] == "L":
+        vector = (segment[1][0] - start[0], segment[1][1] - start[1])
+        return vector, vector
+    if segment[0] == "Q":
+        _, control, end = segment
+        return (
+            (control[0] - start[0], control[1] - start[1]),
+            (end[0] - control[0], end[1] - control[1]),
+        )
+    _, c1, c2, end = segment
+    return (c1[0] - start[0], c1[1] - start[1]), (end[0] - c2[0], end[1] - c2[1])
+
+
+def _to_cubic(start: Point, segment: Segment) -> Segment:
+    if segment[0] == "C":
+        return segment
+    if segment[0] == "Q":
+        _, control, end = segment
+        return (
+            "C",
+            (start[0] + 2 / 3 * (control[0] - start[0]),
+             start[1] + 2 / 3 * (control[1] - start[1])),
+            (end[0] + 2 / 3 * (control[0] - end[0]),
+             end[1] + 2 / 3 * (control[1] - end[1])),
+            end,
+        )
+    end = segment[1]
+    return (
+        "C",
+        (start[0] + (end[0] - start[0]) / 3, start[1] + (end[1] - start[1]) / 3),
+        (start[0] + 2 * (end[0] - start[0]) / 3,
+         start[1] + 2 * (end[1] - start[1]) / 3),
+        end,
+    )
+
+
+def _merge_pair(start: Point, first: Segment, second: Segment) -> Segment:
+    """Merge two adjacent segments, preserving the outer tangents."""
+    join = _segment_end(first)
+    end = _segment_end(second)
+    if first[0] == "L" and second[0] == "L":
+        return ("L", end)
+    if first[0] == "Q" and second[0] == "Q":
+        control = (
+            2 * join[0] - 0.5 * (start[0] + end[0]),
+            2 * join[1] - 0.5 * (start[1] + end[1]),
+        )
+        return ("Q", control, end)
+    first_cubic = _to_cubic(start, first)
+    second_cubic = _to_cubic(join, second)
+    return ("C", first_cubic[1], second_cubic[2], end)
+
+
+
+def _refit_merged(start: Point, merged: Segment, target: list[Point]) -> Segment:
+    """Refit merged control distances to the original chain.
+
+    Tangent directions stay fixed (outer tangents, G1 preserved); only the
+    control-point distances are solved by least squares against samples of
+    the two original segments, which sharply reduces merge deviation.
+    """
+    if merged[0] == "L" or len(target) < 4:
+        return merged
+    end = merged[-1]
+    lengths = [0.0]
+    for i in range(1, len(target)):
+        lengths.append(lengths[-1] + math.dist(target[i - 1], target[i]))
+    total = lengths[-1] or 1.0
+    ts = [value / total for value in lengths]
+    if merged[0] == "Q":
+        rows, rhs = [], []
+        for t, point in zip(ts, target, strict=True):
+            mt = 1 - t
+            rows.append([2 * mt * t])
+            rhs.append(point[0] - mt * mt * start[0] - t * t * end[0])
+            rows.append([2 * mt * t])
+            rhs.append(point[1] - mt * mt * start[1] - t * t * end[1])
+        # Solve x and y separately with the same design column.
+        design = np.array(rows[::2])
+        cx = float(np.linalg.lstsq(design, np.array(rhs[::2]), rcond=None)[0][0])
+        cy = float(np.linalg.lstsq(design, np.array(rhs[1::2]), rcond=None)[0][0])
+        return ("Q", (cx, cy), end)
+    _, c1, c2, _ = merged
+    u = _unit((c1[0] - start[0], c1[1] - start[1]))
+    v = _unit((end[0] - c2[0], end[1] - c2[1]))
+    if u == (0.0, 0.0) or v == (0.0, 0.0):
+        return merged
+    rows, rhs = [], []
+    for t, point in zip(ts, target, strict=True):
+        mt = 1 - t
+        base = (
+            mt**3 * start[0] + 3 * mt * mt * t * start[0]
+            + 3 * mt * t * t * end[0] + t**3 * end[0],
+            mt**3 * start[1] + 3 * mt * mt * t * start[1]
+            + 3 * mt * t * t * end[1] + t**3 * end[1],
+        )
+        rows.append([3 * mt * mt * t * u[0], -3 * mt * t * t * v[0]])
+        rhs.append(point[0] - base[0])
+        rows.append([3 * mt * mt * t * u[1], -3 * mt * t * t * v[1]])
+        rhs.append(point[1] - base[1])
+    solution = np.linalg.lstsq(np.array(rows), np.array(rhs), rcond=None)[0]
+    a = max(0.5, float(solution[0]))
+    b = max(0.5, float(solution[1]))
+    return (
+        "C",
+        (start[0] + a * u[0], start[1] + a * u[1]),
+        (end[0] - b * v[0], end[1] - b * v[1]),
+        end,
+    )
+
+def _polyline_deviation(first: list[Point], second: list[Point]) -> float:
+    """Symmetric max distance between two sampled polylines."""
+    def one_way(source: list[Point], target: list[Point]) -> float:
+        worst = 0.0
+        for point in source:
+            best = min(
+                _distance_to_segment(point, target[i], target[i + 1])
+                for i in range(len(target) - 1)
+            )
+            worst = max(worst, best)
+        return worst
+
+    return max(one_way(first, second), one_way(second, first))
+
+
+def _tangent_jump_count(start: Point, segments: list[Segment]) -> int:
+    count = 0
+    current = start
+    tangents = []
+    for segment in segments:
+        tangents.append(_segment_tangents(current, segment))
+        current = _segment_end(segment)
+    for index in range(len(segments)):
+        end_tangent = tangents[index][1]
+        next_tangent = tangents[(index + 1) % len(segments)][0]
+        if math.hypot(*end_tangent) == 0 or math.hypot(*next_tangent) == 0:
+            continue
+        jump = _angle_difference(
+            _direction_angle(end_tangent), _direction_angle(next_tangent)
+        )
+        if jump > 25.0:
+            count += 1
+    return count
+
+
+def _mdl_merge_loop(
+    dense: list[Point],
+    start: Point,
+    segments: list[Segment],
+    config: MonoVectorizeConfig,
+) -> tuple[Point, list[Segment], int]:
+    """Perceptual MDL node merging for one closed loop.
+
+    Adjacent segment pairs are merged greedily, smallest shape deviation
+    first.  A merge is accepted only when its deviation stays within
+    ``mdl_merge_tolerance`` (scaled to the canvas), the join is not a real
+    corner, and the MDL balance is positive: saved path bytes plus a
+    per-command bonus must outweigh the weighted squared deviation.  The
+    merged cubic keeps the outer control points, so end tangents (and
+    therefore G1 continuity with neighbours) are preserved.  A final
+    render-back gate reverts the whole loop if IoU against the dense
+    boundary drops materially or tangent jumps increase, which protects
+    topology and thin negative-space gaps.
+    """
+    if len(segments) < 5 or config.mdl_merge_tolerance <= 0:
+        return start, segments, 0
+    scale = config.canvas_size / 512.0
+    tolerance = config.mdl_merge_tolerance * scale
+    original_start, original_segments = start, list(segments)
+    starts: list[Point] = []
+    current = start
+    for segment in segments:
+        starts.append(current)
+        current = _segment_end(segment)
+    items = list(zip(starts, segments, strict=True))  # (start, segment)
+
+    def candidate(index: int) -> tuple[float, Segment] | None:
+        count = len(items)
+        if count < 5:
+            return None
+        first_start, first = items[index]
+        join, second = items[(index + 1) % count]
+        end = _segment_end(second)
+        if math.dist(first_start, end) > 180 * scale:
+            return None
+        _, end_tangent = _segment_tangents(first_start, first)
+        next_tangent, _ = _segment_tangents(join, second)
+        if math.hypot(*end_tangent) > 0 and math.hypot(*next_tangent) > 0:
+            jump = _angle_difference(
+                _direction_angle(end_tangent), _direction_angle(next_tangent)
+            )
+            if jump > 50.0:
+                return None  # a real corner, never merge across it
+        before = _sample_segments(first_start, [first, second])
+        merged = _refit_merged(
+            first_start, _merge_pair(first_start, first, second), before
+        )
+        after = _sample_segments(first_start, [merged])
+        deviation = _polyline_deviation(before, after)
+        if deviation > tolerance:
+            return None
+        saved = len(_segments_path_data(first_start, [first, second])) - len(
+            _segments_path_data(first_start, [merged])
+        )
+        # MDL balance in byte-equivalents: bytes + command bonus versus
+        # weighted perceptual cost of the deviation.
+        gain = saved + 6.0
+        cost = config.mdl_merge_weight * 14.0 * (deviation / tolerance) ** 2
+        if gain <= cost:
+            return None
+        return deviation, merged
+
+    cache: list[tuple[float, Segment] | None] = [
+        candidate(index) for index in range(len(items))
+    ]
+    merges = 0
+    while len(items) >= 5:
+        best_index = -1
+        best_deviation = None
+        for index, entry in enumerate(cache):
+            if entry is not None and (
+                best_deviation is None or entry[0] < best_deviation
+            ):
+                best_index, best_deviation = index, entry[0]
+        if best_index < 0:
+            break
+        merged = cache[best_index][1]
+        count = len(items)
+        next_index = (best_index + 1) % count
+        if next_index == 0:
+            # Wrap merge: the merged segment becomes the new first segment.
+            items = [(items[best_index][0], merged)] + items[1:best_index]
+            cache = [None] + cache[1:best_index]
+            changed = [0, len(items) - 1]
+        else:
+            items[best_index] = (items[best_index][0], merged)
+            del items[next_index]
+            del cache[next_index]
+            changed = [best_index - 1, best_index]
+        merges += 1
+        for index in changed:
+            cache[index % len(items)] = candidate(index % len(items))
+    if merges == 0:
+        return original_start, original_segments, 0
+    new_start = items[0][0]
+    new_segments = [segment for _, segment in items]
+    # Render-back gates: fidelity, continuity and topology protection.
+    before_iou = _loop_iou(
+        dense, _sample_segments(original_start, original_segments),
+        config.canvas_size,
+    )
+    after_iou = _loop_iou(
+        dense, _sample_segments(new_start, new_segments), config.canvas_size
+    )
+    if after_iou < before_iou - 0.0015:
+        return original_start, original_segments, 0
+    if _tangent_jump_count(new_start, new_segments) > _tangent_jump_count(
+        original_start, original_segments
+    ):
+        return original_start, original_segments, 0
+    return new_start, new_segments, merges
+
+
+def _quantize(value: float, step: float) -> float:
+    return round(round(value / step) * step, 6)
+
+
+def _quantize_segments(
+    start: Point, segments: list[Segment], step: float
+) -> tuple[Point, list[Segment]]:
+    def point(p: Point) -> Point:
+        return (_quantize(p[0], step), _quantize(p[1], step))
+
+    quantized = []
+    for segment in segments:
+        quantized.append(tuple([segment[0]] + [point(p) for p in segment[1:]]))
+    return point(start), quantized
+
+
+def _format_compact(value: float, decimals: int) -> str:
+    text = f"{value:.{decimals}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    if text in ("-0", ""):
+        text = "0"
+    if text.startswith("0."):
+        text = text[1:]
+    elif text.startswith("-0."):
+        text = "-" + text[2:]
+    return text
+
+
+def _join_numbers(numbers: list[str]) -> str:
+    result = ""
+    for number in numbers:
+        if result and not number.startswith("-") and not (
+            "." in result.rsplit(" ", 1)[-1] and number.startswith(".")
+        ):
+            result += " "
+        result += number
+    return result
+
+
+def _compact_path_data(
+    start: Point, segments: list[Segment], step: float
+) -> str:
+    """Shortest-form SVG path data for already quantized segments.
+
+    Per segment the shortest encoding wins: absolute vs relative, H/V for
+    axis-aligned lines, and S/T smooth shorthand when the reflected
+    control point matches the real one within tolerance (which also
+    encodes G1 continuity).  Separators are omitted where SVG number
+    grammar makes them unambiguous.
+    """
+    decimals = max(0, min(3, math.ceil(-math.log10(step)))) if step < 1 else 0
+
+    def fmt(value: float) -> str:
+        return _format_compact(value, decimals)
+
+    def absolute(points: list[Point]) -> str:
+        return _join_numbers([fmt(v) for point in points for v in point])
+
+    def relative(points: list[Point], origin: Point) -> str:
+        return _join_numbers(
+            [fmt(v) for point in points for v in (point[0] - origin[0],
+                                                  point[1] - origin[1])]
+        )
+
+    path = "M" + absolute([start])
+    current = start
+    previous: Segment | None = None
+    reflect_tolerance = max(step, 0.15)
+    for segment in segments:
+        end = _segment_end(segment)
+        candidates: list[str] = []
+        if segment[0] == "L":
+            candidates.append("L" + absolute([end]))
+            candidates.append("l" + relative([end], current))
+            if end[1] == current[1]:
+                candidates.append("H" + fmt(end[0]))
+                candidates.append("h" + fmt(end[0] - current[0]))
+            if end[0] == current[0]:
+                candidates.append("V" + fmt(end[1]))
+                candidates.append("v" + fmt(end[1] - current[1]))
+        elif segment[0] == "Q":
+            control = segment[1]
+            candidates.append("Q" + absolute([control, end]))
+            candidates.append("q" + relative([control, end], current))
+            if previous is not None and previous[0] == "Q":
+                reflected = (
+                    2 * current[0] - previous[1][0],
+                    2 * current[1] - previous[1][1],
+                )
+                if math.dist(reflected, control) <= reflect_tolerance:
+                    candidates.append("T" + absolute([end]))
+                    candidates.append("t" + relative([end], current))
+        else:
+            c1, c2 = segment[1], segment[2]
+            candidates.append("C" + absolute([c1, c2, end]))
+            candidates.append("c" + relative([c1, c2, end], current))
+            if previous is not None and previous[0] == "C":
+                reflected = (
+                    2 * current[0] - previous[2][0],
+                    2 * current[1] - previous[2][1],
+                )
+                if math.dist(reflected, c1) <= reflect_tolerance:
+                    candidates.append("S" + absolute([c2, end]))
+                    candidates.append("s" + relative([c2, end], current))
+        path += min(candidates, key=len)
+        previous = segment
+        current = end
+    return path + "Z"
+
+
 def _segments_path_data(start: Point, segments: list[Segment]) -> str:
     path = f"M{_format_number(start[0])} {_format_number(start[1])}"
     for segment in segments:
@@ -1588,6 +1979,12 @@ def vectorize_mono_image(
         raise ValueError("continuity_tolerance must not be negative")
     if config.continuity_min_run < 0:
         raise ValueError("continuity_min_run must not be negative")
+    if config.compact_precision <= 0:
+        raise ValueError("compact_precision must be positive")
+    if config.mdl_merge_tolerance < 0:
+        raise ValueError("mdl_merge_tolerance must not be negative")
+    if config.mdl_merge_weight < 0:
+        raise ValueError("mdl_merge_weight must not be negative")
 
     loops = _boundary_loops(mask) if config.optimal_path else _marching_squares(mask)
     transformed: list[list[Point]] = []
@@ -1597,6 +1994,7 @@ def vectorize_mono_image(
     segment_count = 0
     continuity_accepted_loops = 0
     continuity_repairs = 0
+    mdl_merges = 0
     for loop in loops:
         scaled = [
             ((x - min_x) * scale + offset_x, (y - min_y) * scale + offset_y)
@@ -1621,8 +2019,33 @@ def vectorize_mono_image(
         else:
             simplified = _simplify_closed(scaled, config.simplify_epsilon)
             start, segments, mode, iou = _choose_loop_path(scaled, simplified, config)
+        if config.mdl_merge:
+            start, segments, loop_merges = _mdl_merge_loop(
+                scaled, start, segments, config
+            )
+            mdl_merges += loop_merges
         transformed.append(simplified)
-        path_parts.append(_segments_path_data(start, segments))
+        if config.compact_path:
+            # Error-aware quantization: coarsest step whose render-back
+            # IoU stays within 0.0005 of the unquantized path.
+            path_data = None
+            for step in (
+                config.compact_precision,
+                config.compact_precision / 2,
+                0.01,
+            ):
+                q_start, q_segments = _quantize_segments(start, segments, step)
+                q_iou = _loop_iou(
+                    scaled,
+                    _sample_segments(q_start, q_segments),
+                    config.canvas_size,
+                )
+                if q_iou >= iou - 0.0005 or step == 0.01:
+                    path_data = _compact_path_data(q_start, q_segments, step)
+                    break
+            path_parts.append(path_data)
+        else:
+            path_parts.append(_segments_path_data(start, segments))
         selected_modes[mode] = selected_modes.get(mode, 0) + 1
         iou_total += iou
         segment_count += len(segments)
@@ -1650,6 +2073,7 @@ def vectorize_mono_image(
         "segment_count": segment_count,
         "continuity_accepted_loops": continuity_accepted_loops,
         "continuity_repairs": continuity_repairs,
+        "mdl_merges": mdl_merges,
         "selected_path_modes": selected_modes,
         "render_back_iou": round(iou_total / len(transformed), 6) if transformed else 1.0,
         "foreground_ratio": round(float(mask.mean()), 6),

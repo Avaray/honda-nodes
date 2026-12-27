@@ -49,7 +49,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             description=(
                 "Vectorizes a black-on-white or transparent mono-pictogram "
                 "image batch into normalized currentColor SVG files. "
-                "Uses the Makumba Algorithm v2.1.0 (optimal path with predictive "
+                "Uses the Macumba Algorithm v2.1.0 (optimal path with predictive "
                 "line continuity); defaults are cleanup 12 and epsilon 1.0."
             ),
             is_output_node=True,
@@ -152,7 +152,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 ),
                 io.Boolean.Input(
                     "optimal_path", default=True, display_name="Optimal Path",
-                    tooltip="Makumba v2 optimal-path engine: exact pixel boundary, DP polygon approximation and selective Bezier fitting. Off uses the legacy engine.",
+                    tooltip="Macumba v2 optimal-path engine: exact pixel boundary, DP polygon approximation and selective Bezier fitting. Off uses the legacy engine.",
                 ),
                 io.Float.Input(
                     "optimal_path_penalty", default=1.1, min=0.0, max=20.0, step=0.1,
@@ -171,7 +171,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 ),
                 io.Boolean.Input(
                     "continuity", default=True, display_name="Line Continuity",
-                    tooltip="Makumba v2.1.0 predictive line-continuity refit: removes one-pixel restarted-stroke glitches on long curves and straights.",
+                    tooltip="Macumba v2.1.0 predictive line-continuity refit: removes one-pixel restarted-stroke glitches on long curves and straights.",
                 ),
                 io.Float.Input(
                     "continuity_tolerance", default=2.5, min=0.0, max=20.0, step=0.1,
@@ -182,6 +182,29 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     "continuity_min_run", default=10.0, min=0.0, max=512.0, step=1.0,
                     display_name="Continuity Min Run",
                     tooltip="Minimum smooth-run length for the predictive continuity refit.",
+                ),
+                io.Boolean.Input(
+                    "compact_path", default=True, display_name="Compact Path",
+                    tooltip="Candidate v2.2: shortest-form SVG path serialization with error-aware coordinate quantization.",
+                ),
+                io.Float.Input(
+                    "compact_precision", default=0.1, min=0.001, max=2.0, step=0.01,
+                    display_name="Compact Precision",
+                    tooltip="Coordinate quantization step for compact path serialization.",
+                ),
+                io.Boolean.Input(
+                    "mdl_merge", default=False, display_name="MDL Node Merging",
+                    tooltip="Candidate v2.2: perceptual MDL merging of adjacent path nodes when saved bytes outweigh shape risk.",
+                ),
+                io.Float.Input(
+                    "mdl_merge_tolerance", default=0.9, min=0.0, max=20.0, step=0.1,
+                    display_name="MDL Merge Tolerance",
+                    tooltip="Maximum shape deviation allowed for one MDL node merge.",
+                ),
+                io.Float.Input(
+                    "mdl_merge_weight", default=0.5, min=0.0, max=20.0, step=0.1,
+                    display_name="MDL Merge Weight",
+                    tooltip="Perceptual cost weight in the MDL merge balance. Higher merges less.",
                 ),
             ],
             outputs=[
@@ -219,6 +242,11 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         continuity: bool = True,
         continuity_tolerance: float = 2.5,
         continuity_min_run: float = 10.0,
+        compact_path: bool = True,
+        compact_precision: float = 0.1,
+        mdl_merge: bool = False,
+        mdl_merge_tolerance: float = 0.9,
+        mdl_merge_weight: float = 0.5,
     ) -> io.NodeOutput:
         config = MonoVectorizeConfig(
             canvas_size=int(canvas_size),
@@ -242,6 +270,11 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             continuity=bool(continuity),
             continuity_tolerance=float(continuity_tolerance),
             continuity_min_run=float(continuity_min_run),
+            compact_path=bool(compact_path),
+            compact_precision=float(compact_precision),
+            mdl_merge=bool(mdl_merge),
+            mdl_merge_tolerance=float(mdl_merge_tolerance),
+            mdl_merge_weight=float(mdl_merge_weight),
         )
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
@@ -302,6 +335,11 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "continuity": bool(continuity),
                 "continuity_tolerance": float(continuity_tolerance),
                 "continuity_min_run": float(continuity_min_run),
+                "compact_path": bool(compact_path),
+                "compact_precision": float(compact_precision),
+                "mdl_merge": bool(mdl_merge),
+                "mdl_merge_tolerance": float(mdl_merge_tolerance),
+                "mdl_merge_weight": float(mdl_merge_weight),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,
