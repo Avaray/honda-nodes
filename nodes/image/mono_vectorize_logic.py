@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw
 Point = tuple[float, float]
 
 ALGORITHM_NAME = "Macumba"
-ALGORITHM_VERSION = "2.1.0"
+ALGORITHM_VERSION = "2.2.0"
 
 
 @dataclass(frozen=True)
@@ -54,8 +54,8 @@ class MonoVectorizeConfig:
     continuity: bool = True
     continuity_tolerance: float = 1.6
     continuity_min_run: float = 10.0
-    # Candidate v2.2 stages (toggleable, version stays 2.1.0 until Dawid
-    # accepts them): compact SVG path serialization with error-aware
+    # Macumba v2.2.0 stages (accepted by Dawid 2026-12-27, toggleable):
+    # compact SVG path serialization with error-aware
     # coordinate quantization, and perceptual MDL node merging that removes
     # a join only when the saved bytes/commands outweigh the multiscale
     # shape, curvature and topology risk.
@@ -1942,13 +1942,21 @@ def _format_compact(value: float, decimals: int) -> str:
 
 
 def _join_numbers(numbers: list[str]) -> str:
+    # A separator may be omitted only before a minus sign or before a
+    # leading-dot fraction that directly follows a number already
+    # containing a dot ("1.85.9" parses as 1.85, 0.9).  The decision
+    # must look at the previous *number*, not at the joined tail:
+    # "-39.9.3-60" + ".9" would otherwise merge into "-60.9" and
+    # silently drop a path segment (the fisherman's belly, 2026-12-27).
     result = ""
+    previous = ""
     for number in numbers:
-        if result and not number.startswith("-") and not (
-            "." in result.rsplit(" ", 1)[-1] and number.startswith(".")
+        if previous and not number.startswith("-") and not (
+            "." in previous and number.startswith(".")
         ):
             result += " "
         result += number
+        previous = number
     return result
 
 

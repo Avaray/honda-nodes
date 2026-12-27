@@ -49,7 +49,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             description=(
                 "Vectorizes a black-on-white or transparent mono-pictogram "
                 "image batch into normalized currentColor SVG files. "
-                "Uses the Macumba Algorithm v2.1.0 (optimal path with predictive "
+                "Uses the Macumba Algorithm v2.2.0 (optimal path with predictive "
                 "line continuity); defaults are cleanup 12 and epsilon 1.0."
             ),
             is_output_node=True,
@@ -185,7 +185,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 ),
                 io.Boolean.Input(
                     "compact_path", default=True, display_name="Compact Path",
-                    tooltip="Candidate v2.2: shortest-form SVG path serialization with error-aware coordinate quantization.",
+                    tooltip="Macumba v2.2.0: shortest-form SVG path serialization with error-aware coordinate quantization.",
                 ),
                 io.Float.Input(
                     "compact_precision", default=0.1, min=0.001, max=2.0, step=0.01,
@@ -194,7 +194,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 ),
                 io.Boolean.Input(
                     "mdl_merge", default=False, display_name="MDL Node Merging",
-                    tooltip="Candidate v2.2: perceptual MDL merging of adjacent path nodes when saved bytes outweigh shape risk.",
+                    tooltip="Macumba v2.2.0: perceptual MDL merging of adjacent path nodes when saved bytes outweigh shape risk.",
                 ),
                 io.Float.Input(
                     "mdl_merge_tolerance", default=0.9, min=0.0, max=20.0, step=0.1,
@@ -208,7 +208,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 ),
                 io.Boolean.Input(
                     "curve_fairness", default=True, display_name="Curve Fairness",
-                    tooltip="Candidate v2.2: prevents S-wave overshoot on long near-straight silhouette edges and weighs heading fairness in continuity acceptance.",
+                    tooltip="Macumba v2.2.0: prevents S-wave overshoot on long near-straight silhouette edges and weighs heading fairness in continuity acceptance.",
                 ),
                 io.Float.Input(
                     "fairness_iou_budget", default=0.005, min=0.0, max=0.1, step=0.001,
