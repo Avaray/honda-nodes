@@ -25,6 +25,13 @@ def test_schema_defaults_are_balanced_sweet_spot():
     assert schema.is_output_node is True
     assert inputs["cleanup"].kwargs["default"] == 12
     assert inputs["epsilon"].kwargs["default"] == 1.0
+    assert inputs["optimal_path"].kwargs["default"] is True
+    assert inputs["optimal_path_penalty"].kwargs["default"] == 1.1
+    assert inputs["optimal_path_max_span"].kwargs["default"] == 400
+    assert inputs["optimal_curve_deviation"].kwargs["default"] == 0.7
+    assert inputs["continuity"].kwargs["default"] is True
+    assert inputs["continuity_tolerance"].kwargs["default"] == 2.5
+    assert inputs["continuity_min_run"].kwargs["default"] == 10.0
     assert schema.outputs[0].kwargs.get("is_output_list") is True
 
 
@@ -52,6 +59,11 @@ def test_execute_returns_svg_list_paths_and_report(tmp_path):
     assert paths[1].endswith("stylo-mono_00002.svg")
     report = json.loads(report_json)
     assert report["algorithm"] == "Makumba"
+    assert report["algorithm_version"] == "2.1.0"
+    assert report["config"]["optimal_path"] is True
+    assert report["config"]["continuity"] is True
+    assert "continuity_accepted_loops" in report["files"][0]["metrics"]
+    assert "continuity_repairs" in report["files"][0]["metrics"]
     assert report["summary"] == {"converted": 2, "saved": 2}
     assert report["config"]["cleanup"] == 12
     assert report["config"]["epsilon"] == 1.0
@@ -89,6 +101,9 @@ def test_frontend_reset_button_has_makumba_defaults():
     assert "Reset to Makumba defaults" in js
     assert "cleanup: 12" in js
     assert "epsilon: 1.0" in js
+    assert "optimal_path: true" in js
+    assert "continuity: true" in js
+    assert "continuity_tolerance: 2.5" in js
     assert 'threshold_mode: "auto (Otsu)"' in js
     assert "serialize: false" in js
 
@@ -101,6 +116,9 @@ def test_adaptive_makumba_defaults_and_render_back_metrics():
     assert config.segment_length_smoothing is True
     assert config.bezier_fitting is True
     assert config.render_back_selection is True
+    assert logic.ALGORITHM_VERSION == "2.1.0"
+    assert config.optimal_path is True
+    assert config.continuity is True
 
     from PIL import Image, ImageDraw
 

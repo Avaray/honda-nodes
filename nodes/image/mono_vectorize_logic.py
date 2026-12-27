@@ -9,7 +9,7 @@ mask with marching squares, simplifies the resulting contours and emits one
 from __future__ import annotations
 
 import math
-from collections import defaultdict, deque
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw
 Point = tuple[float, float]
 
 ALGORITHM_NAME = "Makumba"
+ALGORITHM_VERSION = "2.1.0"
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,20 @@ class MonoVectorizeConfig:
     segment_length_smoothing: bool = True
     bezier_fitting: bool = True
     render_back_selection: bool = True
+    # Optimal-path stage: exact pixel-boundary tracing, dynamic-programming
+    # polygon approximation with a per-vertex penalty, then selective cubic
+    # fitting of the polygon edges.  Disable to use the legacy
+    # marching-squares / Douglas-Peucker engine above.
+    optimal_path: bool = True
+    optimal_path_penalty: float = 1.1
+    optimal_path_max_span: int = 400
+    optimal_curve_deviation: float = 0.7
+    # Continuity stage (Makumba v2.1.0): refit smooth runs between
+    # persistent corners jointly, with multiscale predicted tangents, so a
+    # one-pixel restarted-stroke glitch does not become a tangent break.
+    continuity: bool = True
+    continuity_tolerance: float = 2.5
+    continuity_min_run: float = 10.0
 
 
 @dataclass(frozen=True)
@@ -76,39 +91,60 @@ def _otsu_threshold(gray: np.ndarray) -> int:
 
 
 def _label_components(mask: np.ndarray) -> tuple[np.ndarray, list[int], list[bool]]:
-    """Label 4-connected components and return areas/border-touch flags."""
+    """Label 4-connected components and return areas/border-touch flags.
+
+    Run-length labelling with union-find over row runs; this avoids a
+    per-pixel Python flood fill, which dominated conversion time on
+    512x512 rasters.
+    """
 
     height, width = mask.shape
     labels = np.zeros((height, width), dtype=np.int32)
+    parent: list[int] = []
+    runs: list[tuple[int, int, int, int]] = []  # y, x0, x1, provisional id
+
+    def find(item: int) -> int:
+        while parent[item] != item:
+            parent[item] = parent[parent[item]]
+            item = parent[item]
+        return item
+
+    def union(first: int, second: int) -> None:
+        root_first, root_second = find(first), find(second)
+        if root_first != root_second:
+            parent[max(root_first, root_second)] = min(root_first, root_second)
+
+    previous: list[tuple[int, int, int]] = []  # x0, x1, provisional id
+    for y in range(height):
+        row = mask[y]
+        transitions = np.diff(np.concatenate([[False], row, [False]]).astype(np.int8))
+        starts = np.nonzero(transitions == 1)[0]
+        ends = np.nonzero(transitions == -1)[0]
+        current: list[tuple[int, int, int]] = []
+        for x0, x1 in zip(starts.tolist(), ends.tolist(), strict=True):
+            provisional = len(parent)
+            parent.append(provisional)
+            for prev_x0, prev_x1, prev_id in previous:
+                if prev_x0 < x1 and x0 < prev_x1:  # 4-connected overlap
+                    union(provisional, prev_id)
+            runs.append((y, x0, x1, provisional))
+            current.append((x0, x1, provisional))
+        previous = current
+
+    compact: dict[int, int] = {}
     areas: list[int] = []
     touches_border: list[bool] = []
-    current = 0
-
-    for start_y in range(height):
-        for start_x in range(width):
-            if not mask[start_y, start_x] or labels[start_y, start_x]:
-                continue
-            current += 1
-            queue: deque[tuple[int, int]] = deque([(start_y, start_x)])
-            labels[start_y, start_x] = current
-            area = 0
-            border = False
-            while queue:
-                y, x = queue.popleft()
-                area += 1
-                if y == 0 or x == 0 or y == height - 1 or x == width - 1:
-                    border = True
-                for next_y, next_x in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                    if (
-                        0 <= next_y < height
-                        and 0 <= next_x < width
-                        and mask[next_y, next_x]
-                        and not labels[next_y, next_x]
-                    ):
-                        labels[next_y, next_x] = current
-                        queue.append((next_y, next_x))
-            areas.append(area)
-            touches_border.append(border)
+    for y, x0, x1, provisional in runs:
+        root = find(provisional)
+        if root not in compact:
+            compact[root] = len(areas) + 1
+            areas.append(0)
+            touches_border.append(False)
+        label = compact[root]
+        labels[y, x0:x1] = label
+        areas[label - 1] += x1 - x0
+        if y == 0 or y == height - 1 or x0 == 0 or x1 == width:
+            touches_border[label - 1] = True
     return labels, areas, touches_border
 
 
@@ -220,6 +256,73 @@ def _marching_squares(mask: np.ndarray) -> list[list[Point]]:
             # Remove padding and convert edge-midpoint coordinates to
             # pixel-corner coordinates.
             loops.append([(x - 0.5, y - 0.5) for x, y in loop])
+    return loops
+
+
+def _boundary_loops(mask: np.ndarray) -> list[list[Point]]:
+    """Trace exact pixel-edge boundary loops of a binary mask.
+
+    Every exposed pixel side becomes a directed edge with the foreground on
+    its right (screen coordinates, y down), so outer loops run clockwise and
+    hole loops counter-clockwise.  At vertices where foreground pixels touch
+    only diagonally, the successor edge is chosen by preferring a right turn,
+    then straight, then left, which keeps such components in separate loops.
+    Coordinates are pixel corners: a filled pixel (x, y) spans
+    [x, x+1] x [y, y+1].
+    """
+
+    height, width = mask.shape
+    edges_from: dict[Point, list[tuple[Point, Point]]] = defaultdict(list)
+    all_edges: list[tuple[Point, Point]] = []
+
+    def add(start: Point, end: Point) -> None:
+        edge = (start, end)
+        edges_from[start].append(edge)
+        all_edges.append(edge)
+
+    ys, xs = np.nonzero(mask)
+    for y, x in zip(ys.tolist(), xs.tolist(), strict=True):
+        if y == 0 or not mask[y - 1, x]:
+            add((float(x), float(y)), (float(x + 1), float(y)))
+        if x == width - 1 or not mask[y, x + 1]:
+            add((float(x + 1), float(y)), (float(x + 1), float(y + 1)))
+        if y == height - 1 or not mask[y + 1, x]:
+            add((float(x + 1), float(y + 1)), (float(x), float(y + 1)))
+        if x == 0 or not mask[y, x - 1]:
+            add((float(x), float(y + 1)), (float(x), float(y)))
+
+    direction = {(1.0, 0.0): 0, (0.0, 1.0): 1, (-1.0, 0.0): 2, (0.0, -1.0): 3}
+    turn_rank = {1: 0, 0: 1, 3: 2, 2: 3}  # right, straight, left, back
+    unused = set(all_edges)
+    loops: list[list[Point]] = []
+    while unused:
+        edge = next(iter(unused))
+        unused.remove(edge)
+        start = edge[0]
+        loop = [start]
+        current = edge
+        while current[1] != start:
+            loop.append(current[1])
+            heading = direction[
+                (current[1][0] - current[0][0], current[1][1] - current[0][1])
+            ]
+            candidates = [e for e in edges_from[current[1]] if e in unused]
+            if not candidates:
+                break
+
+            def rank(candidate: tuple[Point, Point], heading: int = heading) -> int:
+                nxt = direction[
+                    (
+                        candidate[1][0] - candidate[0][0],
+                        candidate[1][1] - candidate[0][1],
+                    )
+                ]
+                return turn_rank[(nxt - heading) % 4]
+
+            current = min(candidates, key=rank)
+            unused.remove(current)
+        if len(loop) >= 4:
+            loops.append(loop)
     return loops
 
 
@@ -514,6 +617,831 @@ def _bezier_segments(
     return simplified[0], segments
 
 
+def _optimal_polygon_indices(
+    loop: list[Point], penalty: float, max_span: int
+) -> list[int]:
+    """Choose polygon vertices by dynamic programming over the boundary.
+
+    The cost of a candidate edge is the sum of squared perpendicular
+    deviations of the boundary points it replaces, plus ``penalty`` per
+    vertex, so the result is the cheapest polygon for that trade-off rather
+    than a greedy simplification.  Prefix sums make every interval cost O(1).
+    The ring is broken at its leftmost point; edges may span at most
+    ``max_span`` boundary steps.
+    """
+
+    points = np.asarray(loop, dtype=np.float64)
+    count = len(points)
+    if count <= 4:
+        return list(range(count))
+    start = int(np.lexsort((points[:, 1], points[:, 0]))[0])
+    ring = np.vstack([points[start:], points[:start], points[start : start + 1]])
+
+    def prefix(values: np.ndarray) -> np.ndarray:
+        return np.concatenate([[0.0], np.cumsum(values)])
+
+    sum_x = prefix(ring[:, 0])
+    sum_y = prefix(ring[:, 1])
+    sum_xx = prefix(ring[:, 0] ** 2)
+    sum_yy = prefix(ring[:, 1] ** 2)
+    sum_xy = prefix(ring[:, 0] * ring[:, 1])
+
+    best = np.full(count + 1, np.inf)
+    best[0] = 0.0
+    previous = np.full(count + 1, -1, dtype=int)
+    for end in range(2, count + 1):
+        first = max(0, end - max_span)
+        starts = np.arange(first, end)
+        sizes = (end - starts + 1).astype(np.float64)
+        sx = sum_x[end + 1] - sum_x[starts]
+        sy = sum_y[end + 1] - sum_y[starts]
+        sxx = sum_xx[end + 1] - sum_xx[starts]
+        syy = sum_yy[end + 1] - sum_yy[starts]
+        sxy = sum_xy[end + 1] - sum_xy[starts]
+        ax = ring[starts, 0]
+        ay = ring[starts, 1]
+        vx = ring[end, 0] - ax
+        vy = ring[end, 1] - ay
+        cross_offset = ax * vy - ay * vx
+        # Sum of (x*vy - y*vx - cross_offset)^2 over the interval, expanded
+        # through the prefix sums; dividing by |v|^2 gives squared distances.
+        cross_sse = (
+            vy * vy * sxx
+            + vx * vx * syy
+            - 2 * vx * vy * sxy
+            - 2 * cross_offset * (vy * sx - vx * sy)
+            + sizes * cross_offset**2
+        )
+        length_sq = vx * vx + vy * vy
+        sse = np.where(
+            length_sq > 1e-9,
+            cross_sse / np.maximum(length_sq, 1e-9),
+            np.inf,
+        )
+        totals = best[starts] + sse + penalty
+        choice = int(np.argmin(totals))
+        best[end] = totals[choice]
+        previous[end] = int(starts[choice])
+
+    if previous[count] < 0:
+        return list(range(count))
+    indices: list[int] = []
+    end = count
+    while end > 0:
+        indices.append(end)
+        end = int(previous[end])
+    indices.append(0)
+    ring_indices = indices[::-1][:-1]
+    return sorted((start + index) % count for index in ring_indices)
+
+
+def _fit_edge_cubic(chain: list[Point]) -> Segment:
+    """Fit one cubic Bezier to a boundary chain with free control points.
+
+    Control points come from linear least squares with the endpoints fixed,
+    then points are reparameterised by their nearest sampled curve point and
+    the fit is repeated, which measures geometric distance instead of the
+    parameterisation error that makes staircase boundaries split excessively.
+    """
+
+    points = np.asarray(chain, dtype=np.float64)
+    start, end = points[0], points[-1]
+    steps = np.hypot(np.diff(points[:, 0]), np.diff(points[:, 1]))
+    params = np.concatenate([[0.0], np.cumsum(steps)])
+    params = params / (params[-1] or 1.0)
+    control1 = start + (end - start) / 3
+    control2 = start + 2 * (end - start) / 3
+    for _ in range(3):
+        rest = 1.0 - params
+        basis1 = 3 * rest**2 * params
+        basis2 = 3 * rest * params**2
+        rhs = points - (rest**3)[:, None] * start - (params**3)[:, None] * end
+        matrix = np.array(
+            [
+                [basis1 @ basis1, basis1 @ basis2],
+                [basis1 @ basis2, basis2 @ basis2],
+            ]
+        )
+        try:
+            controls = np.linalg.solve(
+                matrix, np.array([basis1 @ rhs, basis2 @ rhs])
+            )
+            control1, control2 = controls[0], controls[1]
+        except np.linalg.LinAlgError:
+            break
+        samples = np.array(
+            [
+                _cubic_point(
+                    tuple(start), tuple(control1), tuple(control2), tuple(end), t
+                )
+                for t in np.linspace(0.0, 1.0, 33)
+            ]
+        )
+        distances = np.sqrt(
+            ((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=2)
+        )
+        params = np.linspace(0.0, 1.0, 33)[np.argmin(distances, axis=1)]
+        params[0] = 0.0
+        params[-1] = 1.0
+    return ("C", tuple(control1), tuple(control2), tuple(end))
+
+
+def _chain_between(loop: list[Point], first: int, last: int) -> list[Point]:
+    if last > first:
+        return loop[first : last + 1]
+    return loop[first:] + loop[: last + 1]
+
+
+def _optimal_edge_segment(
+    chain: list[Point], config: MonoVectorizeConfig
+) -> Segment:
+    """Line or selective cubic for one optimal-polygon edge chain."""
+
+    scale = config.canvas_size / 512.0
+    end = chain[-1]
+    if not config.smooth or len(chain) <= 2:
+        return ("L", end)
+    points = np.asarray(chain, dtype=np.float64)
+    chord = points[-1] - points[0]
+    length = float(np.hypot(*chord))
+    if length == 0:
+        return ("L", end)
+    deviations = np.abs(
+        (points[:, 0] - points[0, 0]) * chord[1]
+        - (points[:, 1] - points[0, 1]) * chord[0]
+    ) / length
+    if (
+        float(deviations.max(initial=0.0)) > config.optimal_curve_deviation * scale
+        and length > 10.0 * scale
+    ):
+        return _fit_edge_cubic(chain)
+    return ("L", end)
+
+
+def _optimal_loop_path(
+    loop: list[Point], config: MonoVectorizeConfig
+) -> tuple[Point, list[Segment], list[Point]]:
+    """Optimal-polygon path for one exact boundary loop.
+
+    Straight polygon edges stay lines; an edge becomes a cubic only when the
+    boundary deviates from the chord by more than
+    ``optimal_curve_deviation`` and the edge is long enough for a curve to
+    help, which keeps file size and command count down.
+    """
+
+    scale = config.canvas_size / 512.0
+    # The penalty was tuned for boundary steps of about one canvas pixel.
+    # Squared-deviation sums grow with step length, so scale the penalty by
+    # the mean step to keep behaviour stable for smaller source rasters.
+    steps = [
+        math.dist(loop[index], loop[(index + 1) % len(loop)])
+        for index in range(len(loop))
+    ]
+    mean_step = sum(steps) / len(steps) if steps else 1.0
+    penalty = config.optimal_path_penalty * scale * scale * mean_step
+    indices = _optimal_polygon_indices(loop, penalty, config.optimal_path_max_span)
+    vertices = [loop[index] for index in indices]
+    segments = [
+        _optimal_edge_segment(
+            _chain_between(
+                loop, indices[position], indices[(position + 1) % len(indices)]
+            ),
+            config,
+        )
+        for position in range(len(indices))
+    ]
+    if config.continuity and config.smooth:
+        start, segments, vertices, accepted, repairs = _continuity_refit(
+            loop, indices, vertices, segments, config
+        )
+        return start, segments, vertices, {
+            "continuity_accepted": accepted,
+            "continuity_repairs": repairs,
+        }
+    return vertices[0], segments, vertices, {
+        "continuity_accepted": False,
+        "continuity_repairs": 0,
+    }
+
+
+def _direction_angle(vector: Point) -> float:
+    return math.degrees(math.atan2(vector[1], vector[0]))
+
+
+def _angle_difference(first: float, second: float) -> float:
+    difference = abs(first - second) % 360.0
+    return min(difference, 360.0 - difference)
+
+
+def _segment_endpoint_tangents(
+    start: Point, segments: list[Segment]
+) -> tuple[list[Point], list[float], list[float], list[float]]:
+    """Return vertices, incoming/outgoing tangent angles and chord lengths."""
+
+    vertices = [start]
+    incoming: list[float] = []
+    outgoing: list[float] = []
+    lengths: list[float] = []
+    current = start
+    for segment in segments:
+        if segment[0] == "L":
+            end = segment[1]
+            out_vector = (end[0] - current[0], end[1] - current[1])
+            in_vector = out_vector
+        elif segment[0] == "Q":
+            _, control, end = segment
+            out_vector = (control[0] - current[0], control[1] - current[1])
+            in_vector = (end[0] - control[0], end[1] - control[1])
+        else:
+            _, control1, control2, end = segment
+            out_vector = (control1[0] - current[0], control1[1] - current[1])
+            in_vector = (end[0] - control2[0], end[1] - control2[1])
+        outgoing.append(_direction_angle(out_vector))
+        incoming.append(_direction_angle(in_vector))
+        lengths.append(math.dist(current, end))
+        vertices.append(end)
+        current = end
+    return vertices, incoming, outgoing, lengths
+
+
+def _boundary_turn(loop: list[Point], index: int, window: int) -> float:
+    """Turn measured over a boundary window, in boundary steps."""
+
+    count = len(loop)
+    if count < 5:
+        return 0.0
+    window = max(1, min(window, count // 2))
+    point = loop[index]
+    before = loop[(index - window) % count]
+    after = loop[(index + window) % count]
+    return _angle_difference(
+        _direction_angle((point[0] - before[0], point[1] - before[1])),
+        _direction_angle((after[0] - point[0], after[1] - point[1])),
+    )
+
+
+def _persistent_corner(loop: list[Point], index: int) -> bool:
+    """Distinguish a designed corner from an isolated staircase glitch.
+
+    A designed corner keeps turning when the measurement window grows.  A
+    one-pixel offset or dot turns sharply only at the smallest scale and
+    then the boundary resumes its earlier heading, so its turn decays.
+    """
+
+    turn8 = _boundary_turn(loop, index, 8)
+    turn16 = _boundary_turn(loop, index, 16)
+    turn32 = _boundary_turn(loop, index, 32)
+    return (turn16 >= 50.0 and turn32 >= 38.0) or (
+        turn8 >= 75.0 and turn16 >= 55.0
+    )
+
+
+def _predicted_tangent(chain: list[Point], position: int, scale: float) -> Point:
+    """Estimate the intended heading from several boundary scales.
+
+    Headings from short, medium and long chords around the anchor are
+    averaged as unit vectors.  The long chords predict where the stroke was
+    going before a one-pixel interruption; the short chord keeps genuine
+    local curvature.  At run ends only the available side is used, which
+    preserves the corner at the boundary of a smooth run.
+    """
+
+    count = len(chain)
+    if count < 2:
+        return (1.0, 0.0)
+
+    def at_distance(direction: int, target: float) -> Point:
+        travelled = 0.0
+        index = position
+        while 0 <= index + direction < count:
+            nxt = index + direction
+            step = math.dist(chain[index], chain[nxt])
+            if travelled + step >= target:
+                ratio = (target - travelled) / step if step else 0.0
+                return (
+                    chain[index][0] + ratio * (chain[nxt][0] - chain[index][0]),
+                    chain[index][1] + ratio * (chain[nxt][1] - chain[index][1]),
+                )
+            travelled += step
+            index = nxt
+        return chain[index]
+
+    weighted = np.zeros(2)
+    for window, weight in ((6.0, 1.0), (12.0, 2.0), (24.0, 2.0)):
+        before = at_distance(-1, window * scale)
+        after = at_distance(1, window * scale)
+        vector = np.array([after[0] - before[0], after[1] - before[1]])
+        norm = float(np.hypot(*vector))
+        if norm > 1e-9:
+            weighted += weight * vector / norm
+    if float(np.hypot(*weighted)) < 1e-9:
+        before = chain[max(0, position - 1)]
+        after = chain[min(count - 1, position + 1)]
+        return _unit((after[0] - before[0], after[1] - before[1]))
+    return _unit((float(weighted[0]), float(weighted[1])))
+
+def _smoothed_anchor(chain: list[Point], position: int, scale: float) -> Point:
+    """Move an interior anchor a little toward its local boundary centroid.
+
+    This removes the residual one-pixel sideways offset of a restarted
+    stroke.  Movement is capped, and run endpoints (persistent corners) are
+    never moved by the caller.
+    """
+
+    point = chain[position]
+    neighbours = chain[max(0, position - 3) : position + 4]
+    centroid = (
+        sum(item[0] for item in neighbours) / len(neighbours),
+        sum(item[1] for item in neighbours) / len(neighbours),
+    )
+    offset = (centroid[0] - point[0], centroid[1] - point[1])
+    distance = math.hypot(*offset)
+    cap = 0.7 * scale
+    if distance > cap and distance > 0:
+        offset = (offset[0] * cap / distance, offset[1] * cap / distance)
+    return (point[0] + offset[0], point[1] + offset[1])
+
+
+def _fit_predictive_span(
+    chain: list[Point],
+    config: MonoVectorizeConfig,
+    scale: float,
+    *,
+    start_position: int = 0,
+    end_position: int | None = None,
+    move_start: bool = False,
+    move_end: bool = False,
+    depth: int = 0,
+) -> list[Segment]:
+    """Fit one smooth run as G1 cubic Hermite spans with predicted tangents.
+
+    The whole run is fitted jointly instead of segment by segment: every
+    interior anchor receives one predicted tangent, estimated from the full
+    run on both sides of the anchor, shared by the cubic before and after
+    it, so tangent continuity is exact there by construction.  Control-point
+    distances along those tangents are fitted by least squares.  A span is
+    split at its largest geometric error when a single cubic cannot follow
+    the boundary within the tolerance, which keeps genuine curvature.
+    """
+
+    if end_position is None:
+        end_position = len(chain) - 1
+    span = chain[start_position : end_position + 1]
+    if len(span) < 2:
+        return []
+    start = (
+        _smoothed_anchor(chain, start_position, scale)
+        if move_start
+        else chain[start_position]
+    )
+    end = (
+        _smoothed_anchor(chain, end_position, scale)
+        if move_end
+        else chain[end_position]
+    )
+    chord = math.dist(start, end)
+    arc = sum(math.dist(a, b) for a, b in zip(span, span[1:], strict=False))
+    points = np.asarray(span, dtype=np.float64)
+
+    # A run that is already straight within a sub-pixel band becomes one
+    # line; this is what removes restarted-stroke offsets on long straights.
+    if chord > 0:
+        direction = np.array([end[0] - start[0], end[1] - start[1]]) / chord
+        deviations = np.abs(
+            (points[:, 0] - start[0]) * direction[1]
+            - (points[:, 1] - start[1]) * direction[0]
+        )
+        if float(deviations.max(initial=0.0)) <= 0.8 * scale:
+            return [("L", end)]
+
+    start_tangent = _predicted_tangent(chain, start_position, scale)
+    end_tangent = _predicted_tangent(chain, end_position, scale)
+    # Least-squares control distances along the predicted tangents, with
+    # chord-length parameterisation of the boundary span.
+    steps = np.hypot(np.diff(points[:, 0]), np.diff(points[:, 1]))
+    params = np.concatenate([[0.0], np.cumsum(steps)])
+    params = params / (params[-1] or 1.0)
+    rest = 1.0 - params
+    basis1 = 3 * rest**2 * params
+    basis2 = 3 * rest * params**2
+    start_array = np.array(start)
+    end_array = np.array(end)
+    rhs = (
+        points
+        - (rest**3 + basis1)[:, None] * start_array
+        - (basis2 + params**3)[:, None] * end_array
+    )
+    tangent1 = np.array(start_tangent)
+    tangent2 = np.array(end_tangent)
+    matrix = np.array(
+        [
+            [basis1 @ basis1, -(basis1 @ basis2) * float(tangent1 @ tangent2)],
+            [-(basis1 @ basis2) * float(tangent1 @ tangent2), basis2 @ basis2],
+        ]
+    )
+    vector = np.array(
+        [basis1 @ (rhs @ tangent1), -(basis2 @ (rhs @ tangent2))]
+    )
+    try:
+        alpha1, alpha2 = np.linalg.solve(matrix, vector)
+    except np.linalg.LinAlgError:
+        alpha1 = alpha2 = chord / 3.0
+    limit = max(chord * 0.75, 1.0)
+    alpha1 = float(max(0.0, min(limit, alpha1)))
+    alpha2 = float(max(0.0, min(limit, alpha2)))
+    control1 = (start[0] + start_tangent[0] * alpha1,
+                start[1] + start_tangent[1] * alpha1)
+    control2 = (end[0] - end_tangent[0] * alpha2,
+                end[1] - end_tangent[1] * alpha2)
+    samples = np.array(
+        [_cubic_point(start, control1, control2, end, t / 40) for t in range(41)]
+    )
+    distances = np.sqrt(
+        ((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=2)
+    ).min(axis=1)
+    split = int(np.argmax(distances))
+    tolerance = config.continuity_tolerance * scale
+    if (
+        float(distances[split]) > tolerance
+        and arc > 12.0 * scale
+        and 1 <= split <= len(span) - 2
+        and depth < 10
+    ):
+        middle = start_position + split
+        return _fit_predictive_span(
+            chain, config, scale,
+            start_position=start_position, end_position=middle,
+            move_start=move_start, move_end=False, depth=depth + 1,
+        ) + _fit_predictive_span(
+            chain, config, scale,
+            start_position=middle, end_position=end_position,
+            move_start=False, move_end=move_end, depth=depth + 1,
+        )
+    return [("C", control1, control2, end)]
+
+def _continuity_score(
+    start: Point, segments: list[Segment], corner_vertices: set[int]
+) -> float:
+    """Weighted tangent-jump score outside persistent corners."""
+
+    _, incoming, outgoing, lengths = _segment_endpoint_tangents(start, segments)
+    score = 0.0
+    for index in range(len(segments)):
+        if index in corner_vertices:
+            continue
+        jump = _angle_difference(incoming[index - 1], outgoing[index])
+        weight = min(lengths[index - 1], lengths[index], 20.0) / 20.0
+        score += max(0.0, jump - 12.0) * (0.25 + weight)
+    return score
+
+
+def _open_run_score(start: Point, segments: list[Segment]) -> float:
+    """Tangent-jump score of the interior joins of one open run."""
+
+    if len(segments) < 2:
+        return 0.0
+    _, incoming, outgoing, lengths = _segment_endpoint_tangents(start, segments)
+    score = 0.0
+    for index in range(1, len(segments)):
+        jump = _angle_difference(incoming[index - 1], outgoing[index])
+        weight = min(lengths[index - 1], lengths[index], 20.0) / 20.0
+        score += max(0.0, jump - 12.0) * (0.25 + weight)
+    return score
+
+
+def _chain_deviation(
+    chain: list[Point], start: Point, segments: list[Segment]
+) -> float:
+    sampled = np.asarray(_sample_segments(start, segments), dtype=np.float64)
+    points = np.asarray(chain, dtype=np.float64)
+    if len(sampled) < 2 or len(points) == 0:
+        return float("inf")
+    # Distance to the sampled polyline, not merely to its sample points:
+    # point-to-point distance overestimates deviation on long spans.
+    starts = sampled[:-1]
+    vectors = sampled[1:] - starts
+    lengths_sq = (vectors**2).sum(axis=1)
+    relative = points[:, None, :] - starts[None, :, :]
+    ratios = np.where(
+        lengths_sq > 0,
+        (relative * vectors[None, :, :]).sum(axis=2)
+        / np.maximum(lengths_sq, 1e-12),
+        0.0,
+    )
+    ratios = np.clip(ratios, 0.0, 1.0)
+    projections = starts[None, :, :] + ratios[:, :, None] * vectors[None, :, :]
+    return float(
+        np.sqrt(((points[:, None, :] - projections) ** 2).sum(axis=2))
+        .min(axis=1)
+        .max(initial=0.0)
+    )
+
+
+def _repair_glitch_joins(
+    loop: list[Point],
+    start: Point,
+    segments: list[Segment],
+    vertices: list[Point],
+    anchor_vertices: set[Point],
+    config: MonoVectorizeConfig,
+) -> tuple[Point, list[Segment], list[Point], int]:
+    """Locally refit spans around isolated tangent breaks.
+
+    A glitch is a join whose tangent jump is much larger than the turn the
+    boundary itself makes over a long window: the stroke was heading one
+    way, interrupted, and resumed slightly displaced.  The four segments
+    around such a join are replaced by a predictive-tangent refit of the
+    underlying boundary chain, with tangents estimated from boundary
+    context beyond the span so the repair does not move the break to its
+    own endpoints.  Persistent corners are never repaired away.
+    """
+
+    scale = config.canvas_size / 512.0
+    loop_array = np.asarray(loop, dtype=np.float64)
+    repairs = 0
+    failed: set[Point] = set()
+    for _ in range(24):
+        count = len(segments)
+        if count < 8:
+            break
+        _, incoming, outgoing, lengths = _segment_endpoint_tangents(start, segments)
+        worst_index = -1
+        worst_excess = 20.0
+        for index, vertex in enumerate(vertices):
+            if vertex in anchor_vertices or vertex in failed:
+                continue
+            jump = _angle_difference(incoming[index - 1], outgoing[index])
+            if jump <= 25.0 or max(lengths[index - 1], lengths[index]) < 10.0 * scale:
+                continue
+            nearest = int(
+                np.argmin(((loop_array - np.asarray(vertex)) ** 2).sum(axis=1))
+            )
+            predicted_turn = _boundary_turn(loop, nearest, 32)
+            excess = jump - predicted_turn
+            if excess > worst_excess:
+                worst_excess = excess
+                worst_index = index
+        if worst_index < 0:
+            break
+        # Rotate the ring so the repair span does not wrap.
+        if worst_index < 2 or worst_index >= count - 2:
+            shift = count // 2
+            segments = segments[shift:] + segments[:shift]
+            vertices = vertices[shift:] + vertices[:shift]
+            start = vertices[0]
+            worst_index = (worst_index - shift) % count
+        first = worst_index - 2
+        last = worst_index + 2
+        span_start = vertices[first]
+        span_end = vertices[last % count]
+        start_index = int(
+            np.argmin(((loop_array - np.asarray(span_start)) ** 2).sum(axis=1))
+        )
+        end_index = int(
+            np.argmin(((loop_array - np.asarray(span_end)) ** 2).sum(axis=1))
+        )
+        if end_index > start_index:
+            chain = loop[start_index : end_index + 1]
+        else:
+            chain = loop[start_index:] + loop[: end_index + 1]
+        if len(chain) < 8:
+            failed.add(vertices[worst_index])
+            continue
+        # Boundary context on both sides for tangent prediction.
+        context = 40
+        extended = [
+            loop[(start_index - context + offset) % len(loop)]
+            for offset in range(len(chain) + 2 * context)
+        ]
+        replacement = _fit_predictive_span(
+            extended,
+            config,
+            scale,
+            start_position=context,
+            end_position=context + len(chain) - 1,
+        )
+        if not replacement or len(replacement) > 6:
+            failed.add(vertices[worst_index])
+            continue
+        # Local fidelity guard: the repaired span must stay near the
+        # boundary chain it replaces.
+        if _chain_deviation(chain, span_start, replacement) > 3.0 * scale:
+            failed.add(vertices[worst_index])
+            continue
+        new_vertices = vertices[: first + 1]
+        current = span_start
+        for segment in replacement[:-1]:
+            current = segment[-1]
+            new_vertices.append(current)
+        new_vertices.extend(vertices[last % count :] if last < count else vertices[: last - count + 1])
+        # When last == count the end vertex is vertices[0], already the
+        # ring start; the slice above would duplicate it.
+        if last == count:
+            new_vertices = vertices[: first + 1] + new_vertices[first + 1 :]
+        segments = segments[:first] + replacement + segments[last:]
+        vertices = new_vertices[: len(segments)]
+        start = vertices[0]
+        repairs += 1
+    return start, segments, vertices, repairs
+
+def _prune_glitch_vertices(
+    loop: list[Point],
+    indices: list[int],
+    config: MonoVectorizeConfig,
+) -> list[int]:
+    """Remove vertices that interrupt an otherwise predictable stroke.
+
+    A vertex is pruned when its tangent jump far exceeds the turn the
+    boundary makes over a long window and the merged boundary chain can be
+    represented within a small deviation.  This is the restarted-pencil
+    case: the vertex exists because the raster stroke shifted by a pixel,
+    not because the intended line turned there.  Persistent corners are
+    never pruned.
+    """
+
+    scale = config.canvas_size / 512.0
+    indices = list(indices)
+    max_removals = max(1, len(indices) // 3)
+    removals = 0
+    while removals < max_removals and len(indices) > 6:
+        vertices = [loop[index] for index in indices]
+        segments = [
+            _optimal_edge_segment(
+                _chain_between(
+                    loop, indices[position], indices[(position + 1) % len(indices)]
+                ),
+                config,
+            )
+            for position in range(len(indices))
+        ]
+        _, incoming, outgoing, lengths = _segment_endpoint_tangents(
+            vertices[0], segments
+        )
+        best_position = -1
+        best_excess = 15.0
+        for position, index in enumerate(indices):
+            if _persistent_corner(loop, index):
+                continue
+            jump = _angle_difference(incoming[position - 1], outgoing[position])
+            if jump <= 25.0:
+                continue
+            excess = jump - _boundary_turn(loop, index, 32)
+            if excess <= best_excess:
+                continue
+            previous_index = indices[position - 1]
+            next_index = indices[(position + 1) % len(indices)]
+            chain = _chain_between(loop, previous_index, next_index)
+            if len(chain) < 3:
+                continue
+            merged = _optimal_edge_segment(chain, config)
+            deviation = _chain_deviation(chain, chain[0], [merged])
+            if deviation <= 1.6 * scale:
+                best_excess = excess
+                best_position = position
+        if best_position < 0:
+            break
+        del indices[best_position]
+        removals += 1
+    return indices
+
+def _continuity_refit(
+    loop: list[Point],
+    indices: list[int],
+    vertices: list[Point],
+    segments: list[Segment],
+    config: MonoVectorizeConfig,
+) -> tuple[Point, list[Segment], list[Point], bool, int]:
+    """Refit smooth runs between persistent corners with predicted tangents.
+
+    Returns the original v2.0.0 path unchanged when the candidate does not
+    improve continuity without a meaningful render-back IoU loss.
+    """
+
+    scale = config.canvas_size / 512.0
+    original_vertices = vertices
+    original_segments = segments
+    if len(indices) < 4 or len(loop) < 24:
+        return vertices[0], segments, vertices, False, 0
+    pruned_indices = _prune_glitch_vertices(loop, indices, config)
+    if pruned_indices != indices:
+        indices = pruned_indices
+        vertices = [loop[index] for index in indices]
+        segments = [
+            _optimal_edge_segment(
+                _chain_between(
+                    loop, indices[position], indices[(position + 1) % len(indices)]
+                ),
+                config,
+            )
+            for position in range(len(indices))
+        ]
+    count = len(indices)
+    anchors = [
+        position
+        for position, index in enumerate(indices)
+        if _persistent_corner(loop, index)
+    ]
+    # A completely smooth loop still needs one seam; put it at the strongest
+    # multiscale turn so the seam is the least surprising place.
+    if not anchors:
+        anchors = [
+            max(
+                range(count),
+                key=lambda position: _boundary_turn(loop, indices[position], 16),
+            )
+        ]
+    if len(anchors) == count:
+        return vertices[0], segments, vertices, False, 0
+
+    candidate: list[Segment] = []
+    candidate_vertices: list[Point] = []
+    # Walk runs in the original vertex order, starting at the first anchor,
+    # then rotate the finished ring back to the original start vertex.
+    ordered_anchors = anchors + [anchors[0] + count]
+    for anchor_number in range(len(anchors)):
+        first_position = ordered_anchors[anchor_number]
+        last_position = ordered_anchors[anchor_number + 1]
+        first_index = indices[first_position % count]
+        last_index = indices[last_position % count]
+        if last_index > first_index:
+            chain = loop[first_index : last_index + 1]
+        else:
+            chain = loop[first_index:] + loop[: last_index + 1]
+        arc = sum(math.dist(a, b) for a, b in zip(chain, chain[1:], strict=False))
+        original_run = [
+            segments[position % count]
+            for position in range(first_position, last_position)
+        ]
+        run_segments = original_run
+        if arc >= config.continuity_min_run * scale and len(chain) >= 12:
+            fitted = _fit_predictive_span(
+                chain, config, scale, move_start=False, move_end=False
+            )
+            run_start = vertices[first_position % count]
+            original_score = _open_run_score(run_start, original_run)
+            fitted_score = _open_run_score(run_start, fitted)
+            deviation = _chain_deviation(chain, run_start, fitted)
+            # Per-run acceptance: continuity must improve (or the run must
+            # become simpler without getting worse) while staying close to
+            # the boundary chain it replaces.
+            if deviation <= 3.5 * scale and (
+                fitted_score < original_score * 0.95
+                or (
+                    len(fitted) < len(original_run)
+                    and fitted_score <= original_score
+                )
+            ):
+                run_segments = fitted
+        candidate.extend(run_segments)
+        candidate_vertices.append(vertices[first_position % count])
+        # Interior vertices of a refitted run are its segment endpoints.
+        current = vertices[first_position % count]
+        for segment in run_segments[:-1]:
+            current = segment[-1]
+            candidate_vertices.append(current)
+
+    # The candidate ring starts at the first anchor; rotate segment order so
+    # it starts at the original first vertex when that vertex survived.
+    start_vertex = vertices[0]
+    candidate_start = candidate_vertices[0] if candidate_vertices else start_vertex
+    if candidate_start != start_vertex:
+        # Rotation is only a representation change; keeping the anchor as
+        # the path start is simpler and geometrically identical.
+        start_vertex = candidate_start
+
+    anchor_vertex_set = {vertices[anchor] for anchor in anchors}
+    start_vertex, candidate, candidate_vertices, _repairs = _repair_glitch_joins(
+        loop, start_vertex, candidate, candidate_vertices,
+        anchor_vertex_set, config,
+    )
+    corner_vertices = {
+        position
+        for position, vertex in enumerate(candidate_vertices)
+        if vertex in anchor_vertex_set
+    }
+    original_corners = set(anchors)
+    original_score = _continuity_score(
+        original_vertices[0], original_segments, original_corners
+    )
+    candidate_score = _continuity_score(
+        start_vertex, candidate, corner_vertices
+    )
+    if candidate_score >= original_score:
+        if vertices != original_vertices:
+            return vertices[0], segments, vertices, True, _repairs
+        return original_vertices[0], original_segments, original_vertices, False, 0
+    original_iou = _loop_iou(
+        loop, _sample_segments(original_vertices[0], original_segments), config.canvas_size
+    )
+    candidate_iou = _loop_iou(
+        loop, _sample_segments(start_vertex, candidate), config.canvas_size
+    )
+    if candidate_iou < original_iou - 0.0025:
+        if vertices != original_vertices:
+            return vertices[0], segments, vertices, True, _repairs
+        return original_vertices[0], original_segments, original_vertices, False, 0
+    return start_vertex, candidate, candidate_vertices, True, _repairs
+
 def _sample_segments(start: Point, segments: list[Segment]) -> list[Point]:
     points = [start]
     current = start
@@ -650,21 +1578,50 @@ def vectorize_mono_image(
         raise ValueError("corner_angle must be between 0 and 180")
     if config.max_curve_offset < 0:
         raise ValueError("max_curve_offset must not be negative")
+    if config.optimal_path_penalty < 0:
+        raise ValueError("optimal_path_penalty must not be negative")
+    if config.optimal_path_max_span < 2:
+        raise ValueError("optimal_path_max_span must be at least 2")
+    if config.optimal_curve_deviation < 0:
+        raise ValueError("optimal_curve_deviation must not be negative")
+    if config.continuity_tolerance < 0:
+        raise ValueError("continuity_tolerance must not be negative")
+    if config.continuity_min_run < 0:
+        raise ValueError("continuity_min_run must not be negative")
 
-    loops = _marching_squares(mask)
+    loops = _boundary_loops(mask) if config.optimal_path else _marching_squares(mask)
     transformed: list[list[Point]] = []
     path_parts: list[str] = []
     selected_modes: dict[str, int] = {}
     iou_total = 0.0
     segment_count = 0
+    continuity_accepted_loops = 0
+    continuity_repairs = 0
     for loop in loops:
         scaled = [
             ((x - min_x) * scale + offset_x, (y - min_y) * scale + offset_y)
             for x, y in loop
         ]
-        simplified = _simplify_closed(scaled, config.simplify_epsilon)
+        if config.optimal_path:
+            start, segments, simplified, loop_info = _optimal_loop_path(
+                scaled, config
+            )
+            continuity_accepted_loops += int(loop_info["continuity_accepted"])
+            continuity_repairs += int(loop_info["continuity_repairs"])
+            mode = (
+                "optimal+continuity"
+                if loop_info["continuity_accepted"]
+                else "optimal"
+            )
+            iou = (
+                _loop_iou(scaled, _sample_segments(start, segments), config.canvas_size)
+                if config.render_back_selection
+                else 1.0
+            )
+        else:
+            simplified = _simplify_closed(scaled, config.simplify_epsilon)
+            start, segments, mode, iou = _choose_loop_path(scaled, simplified, config)
         transformed.append(simplified)
-        start, segments, mode, iou = _choose_loop_path(scaled, simplified, config)
         path_parts.append(_segments_path_data(start, segments))
         selected_modes[mode] = selected_modes.get(mode, 0) + 1
         iou_total += iou
@@ -691,6 +1648,8 @@ def vectorize_mono_image(
         "path_count": len(transformed),
         "point_count": sum(len(loop) for loop in transformed),
         "segment_count": segment_count,
+        "continuity_accepted_loops": continuity_accepted_loops,
+        "continuity_repairs": continuity_repairs,
         "selected_path_modes": selected_modes,
         "render_back_iou": round(iou_total / len(transformed), 6) if transformed else 1.0,
         "foreground_ratio": round(float(mask.mean()), 6),

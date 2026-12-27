@@ -14,6 +14,7 @@ from PIL import Image
 
 from .mono_vectorize_logic import (
     ALGORITHM_NAME,
+    ALGORITHM_VERSION,
     MonoVectorizeConfig,
     vectorize_mono_image,
 )
@@ -48,7 +49,8 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             description=(
                 "Vectorizes a black-on-white or transparent mono-pictogram "
                 "image batch into normalized currentColor SVG files. "
-                "Uses the Makumba Algorithm; defaults are cleanup 12 and epsilon 1.0."
+                "Uses the Makumba Algorithm v2.1.0 (optimal path with predictive "
+                "line continuity); defaults are cleanup 12 and epsilon 1.0."
             ),
             is_output_node=True,
             inputs=[
@@ -148,6 +150,39 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     display_name="Render-Back Selection",
                     tooltip="Render candidates back to masks and keep the most faithful path per contour.",
                 ),
+                io.Boolean.Input(
+                    "optimal_path", default=True, display_name="Optimal Path",
+                    tooltip="Makumba v2 optimal-path engine: exact pixel boundary, DP polygon approximation and selective Bezier fitting. Off uses the legacy engine.",
+                ),
+                io.Float.Input(
+                    "optimal_path_penalty", default=1.1, min=0.0, max=20.0, step=0.1,
+                    display_name="Optimal Path Penalty",
+                    tooltip="Per-vertex penalty in the optimal polygon approximation. Higher values make simpler paths.",
+                ),
+                io.Int.Input(
+                    "optimal_path_max_span", default=400, min=2, max=10000,
+                    display_name="Optimal Path Max Span",
+                    tooltip="Maximum boundary steps one optimal-path edge may span.",
+                ),
+                io.Float.Input(
+                    "optimal_curve_deviation", default=0.7, min=0.0, max=20.0, step=0.1,
+                    display_name="Optimal Curve Deviation",
+                    tooltip="Boundary deviation from the chord above which an edge becomes a cubic Bezier curve.",
+                ),
+                io.Boolean.Input(
+                    "continuity", default=True, display_name="Line Continuity",
+                    tooltip="Makumba v2.1.0 predictive line-continuity refit: removes one-pixel restarted-stroke glitches on long curves and straights.",
+                ),
+                io.Float.Input(
+                    "continuity_tolerance", default=2.5, min=0.0, max=20.0, step=0.1,
+                    display_name="Continuity Tolerance",
+                    tooltip="Maximum deviation allowed when refitting smooth runs for line continuity.",
+                ),
+                io.Float.Input(
+                    "continuity_min_run", default=10.0, min=0.0, max=512.0, step=1.0,
+                    display_name="Continuity Min Run",
+                    tooltip="Minimum smooth-run length for the predictive continuity refit.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -177,6 +212,13 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         segment_length_smoothing: bool = True,
         bezier_fitting: bool = True,
         render_back_selection: bool = True,
+        optimal_path: bool = True,
+        optimal_path_penalty: float = 1.1,
+        optimal_path_max_span: int = 400,
+        optimal_curve_deviation: float = 0.7,
+        continuity: bool = True,
+        continuity_tolerance: float = 2.5,
+        continuity_min_run: float = 10.0,
     ) -> io.NodeOutput:
         config = MonoVectorizeConfig(
             canvas_size=int(canvas_size),
@@ -193,6 +235,13 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             segment_length_smoothing=bool(segment_length_smoothing),
             bezier_fitting=bool(bezier_fitting),
             render_back_selection=bool(render_back_selection),
+            optimal_path=bool(optimal_path),
+            optimal_path_penalty=float(optimal_path_penalty),
+            optimal_path_max_span=int(optimal_path_max_span),
+            optimal_curve_deviation=float(optimal_curve_deviation),
+            continuity=bool(continuity),
+            continuity_tolerance=float(continuity_tolerance),
+            continuity_min_run=float(continuity_min_run),
         )
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
@@ -229,6 +278,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
 
         report = {
             "algorithm": ALGORITHM_NAME,
+            "algorithm_version": ALGORITHM_VERSION,
             "family": "mono-pictogram",
             "config": {
                 "cleanup": int(cleanup),
@@ -238,6 +288,20 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "canvas_size": int(canvas_size),
                 "padding_percent": float(padding_percent),
                 "smooth": bool(smooth),
+                "corner_detection": bool(corner_detection),
+                "corner_angle": float(corner_angle),
+                "limit_curve_offset": bool(limit_curve_offset),
+                "max_curve_offset": float(max_curve_offset),
+                "segment_length_smoothing": bool(segment_length_smoothing),
+                "bezier_fitting": bool(bezier_fitting),
+                "render_back_selection": bool(render_back_selection),
+                "optimal_path": bool(optimal_path),
+                "optimal_path_penalty": float(optimal_path_penalty),
+                "optimal_path_max_span": int(optimal_path_max_span),
+                "optimal_curve_deviation": float(optimal_curve_deviation),
+                "continuity": bool(continuity),
+                "continuity_tolerance": float(continuity_tolerance),
+                "continuity_min_run": float(continuity_min_run),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,
