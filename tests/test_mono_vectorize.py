@@ -66,7 +66,7 @@ def test_execute_returns_svg_list_paths_and_report(tmp_path):
     assert paths[1].endswith("stylo-mono_00002.svg")
     report = json.loads(report_json)
     assert report["algorithm"] == "Macumba"
-    assert report["algorithm_version"] == "2.2.0"
+    assert report["algorithm_version"] == "2.3.0"
     assert report["config"]["optimal_path"] is True
     assert report["config"]["continuity"] is True
     assert "continuity_accepted_loops" in report["files"][0]["metrics"]
@@ -129,7 +129,7 @@ def test_adaptive_macumba_defaults_and_render_back_metrics():
     assert config.segment_length_smoothing is True
     assert config.bezier_fitting is True
     assert config.render_back_selection is True
-    assert logic.ALGORITHM_VERSION == "2.2.0"
+    assert logic.ALGORITHM_VERSION == "2.3.0"
     assert config.optimal_path is True
     assert config.continuity is True
 

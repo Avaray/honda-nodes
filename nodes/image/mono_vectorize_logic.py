@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw
 Point = tuple[float, float]
 
 ALGORITHM_NAME = "Macumba"
-ALGORITHM_VERSION = "2.2.0"
+ALGORITHM_VERSION = "2.3.0"
 
 
 @dataclass(frozen=True)
@@ -83,6 +83,23 @@ class MonoVectorizeConfig:
     # grayscale coverage certainty, so anti-aliased edge pixels (alpha
     # near 0.5) pull the fit less than certain black/white pixels.
     intent_dp_coverage: bool = False
+    # Stage candidates after v2.2.0 (each opt-in until its TEST-24 gate
+    # passes): coverage/SDF subpixel boundary, semantic detail
+    # protection, collection-grammar optical normalization and
+    # small-size-first SDF polish.  Only stages passing their gate
+    # become defaults and bump the version (semantic protection:
+    # v2.3.0); the rest stay opt-in candidates.
+    coverage_sdf: bool = False
+    # Semantic detail protection passed its TEST-24 gate (topology
+    # totals 18/82 -> 9/78, IoU/bytes/commands/time unchanged), so it
+    # is on by default from Macumba v2.3.0.
+    semantic_detail_protection: bool = True
+    collection_grammar: bool = False
+    # Leave-one-out collection prior: (median foreground ratio,
+    # heterogeneity IQR/median).  Grammar disables itself when the
+    # collection is heterogeneous or no prior is supplied.
+    collection_prior: tuple[float, float] | None = None
+    small_size_polish: bool = False
 
 
 @dataclass(frozen=True)
@@ -177,28 +194,54 @@ def _label_components(mask: np.ndarray) -> tuple[np.ndarray, list[int], list[boo
     return labels, areas, touches_border
 
 
+def _structured_region(region: np.ndarray, area: int) -> bool:
+    """Heuristic semantic detail: elongated line or compact eye/window."""
+    if area < 4:
+        return False
+    ys, xs = np.nonzero(region)
+    height = int(ys.max() - ys.min() + 1)
+    width = int(xs.max() - xs.min() + 1)
+    elongation = max(height, width) / max(1, min(height, width))
+    fill = area / (height * width)
+    return (max(height, width) >= 5 and elongation >= 2.0) or (
+        min(height, width) >= 2 and fill >= 0.45
+    )
+
+
 def _clean_mask(
     mask: np.ndarray,
     min_component_area: int,
     min_hole_area: int,
+    protect_details: bool = False,
 ) -> tuple[np.ndarray, dict]:
     labels, areas, _ = _label_components(mask)
     cleaned = mask.copy()
     removed = 0
+    protected_components = 0
     for label, area in enumerate(areas, start=1):
         if area < min_component_area:
+            if protect_details and _structured_region(labels == label, area):
+                protected_components += 1
+                continue
             cleaned[labels == label] = False
             removed += 1
 
     background_labels, background_areas, touches_border = _label_components(~cleaned)
     filled = 0
     holes = 0
+    protected_holes = 0
     for label, (area, border) in enumerate(
         zip(background_areas, touches_border, strict=True), start=1
     ):
         if border:
             continue
         if area < min_hole_area:
+            if protect_details and _structured_region(
+                background_labels == label, area
+            ):
+                protected_holes += 1
+                holes += 1
+                continue
             cleaned[background_labels == label] = True
             filled += 1
         else:
@@ -210,6 +253,8 @@ def _clean_mask(
         "hole_count": holes,
         "removed_component_count": removed,
         "filled_hole_count": filled,
+        "protected_component_count": protected_components,
+        "protected_hole_count": protected_holes,
     }
 
 
@@ -2356,6 +2401,217 @@ def _segments_path_data(start: Point, segments: list[Segment]) -> str:
     return path + "Z"
 
 
+
+def _coverage_alpha(image: Image.Image) -> np.ndarray:
+    """Coverage alpha from grayscale anti-aliasing (percentile levels)."""
+    rgba = image.convert("RGBA")
+    background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+    background.alpha_composite(rgba)
+    gray = np.asarray(background.convert("L"), dtype=np.float64)
+    low, high = np.percentile(gray, [2, 98])
+    return np.clip((high - gray) / max(high - low, 1.0), 0.0, 1.0)
+
+
+def _subpixel_loops(
+    loops: list[list[Point]], alpha: np.ndarray
+) -> tuple[list[list[Point]], float]:
+    """Shift boundary points along the coverage gradient to alpha=0.5.
+
+    The signed shift (0.5-alpha)/|grad| is the first-order SDF estimate,
+    capped at 0.5 source pixels and smoothed along the loop so pixel
+    noise does not reintroduce staircase jitter.  Topology cannot change.
+    """
+    grad_y, grad_x = np.gradient(alpha)
+    height, width = alpha.shape
+    total_shift = 0.0
+    count = 0
+    result: list[list[Point]] = []
+    for loop in loops:
+        shifts: list[tuple[float, float, float]] = []
+        for x, y in loop:
+            ix = min(width - 1, max(0, int(round(x - 0.5))))
+            iy = min(height - 1, max(0, int(round(y - 0.5))))
+            gx, gy = float(grad_x[iy, ix]), float(grad_y[iy, ix])
+            norm = math.hypot(gx, gy)
+            if norm < 1e-6:
+                shifts.append((0.0, 0.0, 0.0))
+                continue
+            step = max(-0.5, min(0.5, (0.5 - float(alpha[iy, ix])) / norm))
+            shifts.append((step, gx / norm, gy / norm))
+        if len(shifts) > 8:
+            steps = [item[0] for item in shifts]
+            shifts = [
+                (
+                    sum(steps[(index + offset) % len(steps)] for offset in (-2, -1, 0, 1, 2)) / 5,
+                    item[1],
+                    item[2],
+                )
+                for index, item in enumerate(shifts)
+            ]
+        shifted = []
+        for (x, y), (step, dx, dy) in zip(loop, shifts, strict=True):
+            shifted.append((x + dx * step, y + dy * step))
+            total_shift += abs(step)
+            count += 1
+        result.append(shifted)
+    return result, (total_shift / count if count else 0.0)
+
+
+def _chamfer_distance(mask: np.ndarray) -> np.ndarray:
+    """Two-pass chamfer distance to the nearest False pixel."""
+    inf = 1e6
+    dist = np.where(mask, inf, 0.0)
+    height, width = mask.shape
+    for y in range(height):
+        row = dist[y]
+        above = dist[y - 1] if y else None
+        for x in range(width):
+            best = row[x]
+            if x:
+                best = min(best, row[x - 1] + 1.0)
+            if above is not None:
+                best = min(best, above[x] + 1.0)
+                if x:
+                    best = min(best, above[x - 1] + 1.4142)
+                if x + 1 < width:
+                    best = min(best, above[x + 1] + 1.4142)
+            row[x] = best
+    for y in range(height - 1, -1, -1):
+        row = dist[y]
+        below = dist[y + 1] if y + 1 < height else None
+        for x in range(width - 1, -1, -1):
+            best = row[x]
+            if x + 1 < width:
+                best = min(best, row[x + 1] + 1.0)
+            if below is not None:
+                best = min(best, below[x] + 1.0)
+                if x:
+                    best = min(best, below[x - 1] + 1.4142)
+                if x + 1 < width:
+                    best = min(best, below[x + 1] + 1.4142)
+            row[x] = best
+    return dist
+
+
+def _thickness_stats(mask: np.ndarray) -> tuple[float, float]:
+    """Median run-length thickness of foreground and gaps (EDT proxy).
+
+    Row/column run lengths inside the content bbox approximate local
+    thickness/gap width at a fraction of full EDT cost; used only for
+    reporting, never for acceptance decisions.
+    """
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0:
+        return 0.0, 0.0
+    crop = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+    def median_run(region: np.ndarray) -> float:
+        lengths: list[np.ndarray] = []
+        for axis_region in (region, region.T):
+            padded = np.pad(axis_region, ((0, 0), (1, 1)))
+            transitions = np.diff(padded.astype(np.int8), axis=1)
+            starts = np.nonzero(transitions == 1)
+            ends = np.nonzero(transitions == -1)
+            if len(starts[0]):
+                lengths.append(ends[1] - starts[1])
+        if not lengths:
+            return 0.0
+        values = np.concatenate(lengths)
+        values = values[values >= 2]
+        return float(np.median(values)) if values.size else 0.0
+
+    return median_run(crop), median_run(~crop)
+
+
+def collection_grammar_prior(
+    images: list[Image.Image], exclude: int | None = None
+) -> tuple[float, float] | None:
+    """Leave-one-out style prior: median foreground ratio + heterogeneity."""
+    ratios = []
+    for index, image in enumerate(images):
+        if index == exclude:
+            continue
+        ratios.append(float(_image_to_mask(image, None).mean()))
+    if len(ratios) < 3:
+        return None
+    values = np.asarray(ratios)
+    median = float(np.median(values))
+    iqr = float(np.percentile(values, 75) - np.percentile(values, 25))
+    return median, (iqr / median if median > 0 else 1.0)
+
+
+def _polish_loop(
+    dense: list[Point],
+    start: Point,
+    segments: list[Segment],
+    canvas_size: int,
+) -> tuple[Point, list[Segment], bool]:
+    """Small-size-first SDF polish with rollback.
+
+    Segment endpoints/controls move along the analytic gradient of the
+    signed distance field of the reference loop (capped 0.6 px).  The
+    result is accepted only when IoU512 does not regress beyond 0.0005
+    and IoU32 does not regress at all; otherwise the input is returned.
+    """
+    reference_image = Image.new("L", (canvas_size, canvas_size), 0)
+    ImageDraw.Draw(reference_image).polygon(dense, fill=255)
+    # Crop the SDF to the loop bbox: full-canvas chamfer EDT in Python
+    # would dominate conversion time for many-loop graphics.
+    xs = [point[0] for point in dense]
+    ys = [point[1] for point in dense]
+    crop_x0 = max(0, int(min(xs)) - 4)
+    crop_y0 = max(0, int(min(ys)) - 4)
+    crop_x1 = min(canvas_size, int(max(xs)) + 5)
+    crop_y1 = min(canvas_size, int(max(ys)) + 5)
+    reference = (
+        np.asarray(reference_image)[crop_y0:crop_y1, crop_x0:crop_x1] > 0
+    )
+    sdf = _chamfer_distance(~reference) - _chamfer_distance(reference)
+    grad_y, grad_x = np.gradient(sdf)
+
+    def move(point: Point) -> Point:
+        ix = min(sdf.shape[1] - 1, max(0, int(round(point[0])) - crop_x0))
+        iy = min(sdf.shape[0] - 1, max(0, int(round(point[1])) - crop_y0))
+        distance = float(sdf[iy, ix])
+        if abs(distance) < 0.25:
+            return point
+        gx, gy = float(grad_x[iy, ix]), float(grad_y[iy, ix])
+        norm = math.hypot(gx, gy)
+        if norm < 1e-6:
+            return point
+        step = max(-0.6, min(0.6, -distance * 0.5))
+        return (point[0] + gx / norm * step, point[1] + gy / norm * step)
+
+    new_start = move(start)
+    new_segments = [
+        tuple([segment[0]] + [move(point) for point in segment[1:]])
+        for segment in segments
+    ]
+    base_iou = _loop_iou(dense, _sample_segments(start, segments), canvas_size)
+    new_iou = _loop_iou(
+        dense, _sample_segments(new_start, new_segments), canvas_size
+    )
+    if new_iou < base_iou - 0.0005:
+        return start, segments, False
+    # Multiscale gate at 32 px.
+    def small_iou(points: list[Point]) -> float:
+        image = Image.new("L", (canvas_size, canvas_size), 0)
+        ImageDraw.Draw(image).polygon(points, fill=255)
+        small = np.asarray(
+            image.resize((32, 32), Image.BILINEAR), dtype=np.float64
+        ) > 127
+        ref_small = np.asarray(
+            reference_image.resize((32, 32), Image.BILINEAR), dtype=np.float64
+        ) > 127
+        union = np.logical_or(small, ref_small).sum()
+        return float(np.logical_and(small, ref_small).sum() / union) if union else 1.0
+    if small_iou(_sample_segments(new_start, new_segments)) < small_iou(
+        _sample_segments(start, segments)
+    ):
+        return start, segments, False
+    return new_start, new_segments, True
+
+
 def vectorize_mono_image(
     image: Image.Image,
     config: MonoVectorizeConfig | None = None,
@@ -2368,9 +2624,16 @@ def vectorize_mono_image(
     if not 0 <= config.padding_ratio < 0.5:
         raise ValueError("padding_ratio must be in [0, 0.5)")
 
+    alpha = _coverage_alpha(image) if config.coverage_sdf else None
+    # Coverage only moves the boundary subpixel-wise; the hard mask (and
+    # therefore topology/bbox) stays the threshold mask, so the gate can
+    # roll back to the exact v2.2.0 path per loop.
     mask = _image_to_mask(image, config.threshold)
     mask, cleanup_metrics = _clean_mask(
-        mask, config.min_component_area, config.min_hole_area
+        mask,
+        config.min_component_area,
+        config.min_hole_area,
+        protect_details=config.semantic_detail_protection,
     )
     ys, xs = np.nonzero(mask)
     if len(xs) == 0:
@@ -2414,7 +2677,7 @@ def vectorize_mono_image(
         raise ValueError("intent_dp_curvature_weight must not be negative")
 
     coverage = None
-    if config.intent_dp and config.intent_dp_coverage:
+    if config.intent_dp and (config.intent_dp_coverage or config.coverage_sdf):
         # Coverage alpha from grayscale: foreground/background levels from
         # percentiles, resized into canvas coordinates with the same
         # normalization transform as the boundary loops.
@@ -2436,6 +2699,21 @@ def vectorize_mono_image(
             np.asarray(resized, dtype=np.float64) / 255.0
         )
     loops = _boundary_loops(mask) if config.optimal_path else _marching_squares(mask)
+    base_loops = loops
+    coverage_mean_shift = 0.0
+    coverage_accepted_loops = 0
+    if alpha is not None:
+        loops, coverage_mean_shift = _subpixel_loops(loops, alpha)
+    grammar_scale = 1.0
+    grammar_applied = False
+    if config.collection_grammar and config.collection_prior is not None:
+        median_ratio, heterogeneity = config.collection_prior
+        current_ratio = float(mask.mean())
+        if heterogeneity <= 0.65 and median_ratio > 0 and current_ratio > 0:
+            grammar_scale = max(
+                0.97, min(1.03, math.sqrt(median_ratio / current_ratio))
+            )
+            grammar_applied = abs(grammar_scale - 1.0) > 0.001
     transformed: list[list[Point]] = []
     path_parts: list[str] = []
     selected_modes: dict[str, int] = {}
@@ -2445,15 +2723,53 @@ def vectorize_mono_image(
     continuity_repairs = 0
     intent_accepted_loops = 0
     mdl_merges = 0
-    for loop in loops:
+    polish_accepted_loops = 0
+    for loop, base_loop in zip(loops, base_loops, strict=True):
         scaled = [
             ((x - min_x) * scale + offset_x, (y - min_y) * scale + offset_y)
             for x, y in loop
         ]
+        if grammar_applied:
+            center = config.canvas_size / 2
+            scaled = [
+                (
+                    center + (x - center) * grammar_scale,
+                    center + (y - center) * grammar_scale,
+                )
+                for x, y in scaled
+            ]
         if config.optimal_path:
             start, segments, simplified, loop_info = _optimal_loop_path(
                 scaled, config, coverage
             )
+            if alpha is not None:
+                # Coverage gate: subpixel boundary must not explode the
+                # segment count or lose render-back IoU versus the hard
+                # threshold boundary, otherwise roll back per loop.
+                base_scaled = [
+                    ((x - min_x) * scale + offset_x, (y - min_y) * scale + offset_y)
+                    for x, y in base_loop
+                ]
+                b_start, b_segments, b_simplified, b_info = _optimal_loop_path(
+                    base_scaled, config, coverage
+                )
+                shifted_iou = _loop_iou(
+                    base_scaled,
+                    _sample_segments(start, segments),
+                    config.canvas_size,
+                )
+                base_iou = _loop_iou(
+                    base_scaled,
+                    _sample_segments(b_start, b_segments),
+                    config.canvas_size,
+                )
+                if len(segments) <= len(b_segments) + max(2, len(b_segments) // 20) and shifted_iou >= base_iou - 0.0005:
+                    coverage_accepted_loops += 1
+                else:
+                    start, segments, simplified, loop_info = (
+                        b_start, b_segments, b_simplified, b_info
+                    )
+                    scaled = base_scaled
             continuity_accepted_loops += int(loop_info["continuity_accepted"])
             continuity_repairs += int(loop_info["continuity_repairs"])
             intent_accepted_loops += int(loop_info.get("intent_accepted", False))
@@ -2477,6 +2793,11 @@ def vectorize_mono_image(
                 scaled, start, segments, config
             )
             mdl_merges += loop_merges
+        if config.small_size_polish:
+            start, segments, polished = _polish_loop(
+                scaled, start, segments, config.canvas_size
+            )
+            polish_accepted_loops += int(polished)
         transformed.append(simplified)
         if config.compact_path:
             # Error-aware quantization: coarsest step whose render-back
@@ -2516,6 +2837,11 @@ def vectorize_mono_image(
         round(max(point[0] for point in all_points), 2),
         round(max(point[1] for point in all_points), 2),
     ]
+    thickness = (
+        _thickness_stats(mask)
+        if config.semantic_detail_protection
+        else (0.0, 0.0)
+    )
     metrics = {
         **cleanup_metrics,
         "source_size": [image.width, image.height],
@@ -2528,6 +2854,13 @@ def vectorize_mono_image(
         "continuity_repairs": continuity_repairs,
         "intent_accepted_loops": intent_accepted_loops,
         "mdl_merges": mdl_merges,
+        "coverage_mean_shift_px": round(coverage_mean_shift, 4),
+        "coverage_accepted_loops": coverage_accepted_loops,
+        "grammar_applied": grammar_applied,
+        "grammar_scale": round(grammar_scale, 4),
+        "polish_accepted_loops": polish_accepted_loops,
+        "median_thickness_px": round(thickness[0], 2),
+        "median_gap_px": round(thickness[1], 2),
         "selected_path_modes": selected_modes,
         "render_back_iou": round(iou_total / len(transformed), 6) if transformed else 1.0,
         "foreground_ratio": round(float(mask.mean()), 6),

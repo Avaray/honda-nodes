@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from dataclasses import replace
 
 import folder_paths
 import numpy as np
@@ -16,6 +17,7 @@ from .mono_vectorize_logic import (
     ALGORITHM_NAME,
     ALGORITHM_VERSION,
     MonoVectorizeConfig,
+    collection_grammar_prior,
     vectorize_mono_image,
 )
 
@@ -49,7 +51,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             description=(
                 "Vectorizes a black-on-white or transparent mono-pictogram "
                 "image batch into normalized currentColor SVG files. "
-                "Uses the Macumba Algorithm v2.2.0 (optimal path with predictive "
+                "Uses the Macumba Algorithm v2.3.0 (optimal path with predictive "
                 "line continuity); defaults are cleanup 12 and epsilon 1.0."
             ),
             is_output_node=True,
@@ -233,6 +235,22 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     "intent_dp_coverage", default=False, display_name="Intent DP Coverage",
                     tooltip="Weight Intent DP residuals by grayscale coverage certainty, so anti-aliased edge pixels pull the fit less.",
                 ),
+                io.Boolean.Input(
+                    "coverage_sdf", default=False, display_name="Coverage SDF (candidate)",
+                    tooltip="Subpixel boundary from grayscale coverage/SDF, gated per loop against the hard-threshold path.",
+                ),
+                io.Boolean.Input(
+                    "semantic_detail_protection", default=True, display_name="Semantic Detail Protection",
+                    tooltip="Protect structured small components/holes (eyes, windows, thin lines) from cleanup.",
+                ),
+                io.Boolean.Input(
+                    "collection_grammar", default=False, display_name="Collection Grammar (candidate)",
+                    tooltip="Leave-one-out collection prior optical normalization; disables itself for heterogeneous batches.",
+                ),
+                io.Boolean.Input(
+                    "small_size_polish", default=False, display_name="Small-Size Polish (candidate)",
+                    tooltip="SDF-gradient polish gated by IoU512/IoU32 rollback.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -280,6 +298,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         intent_dp_byte_weight: float = 1.5,
         intent_dp_curvature_weight: float = 0.05,
         intent_dp_coverage: bool = False,
+        coverage_sdf: bool = False,
+        semantic_detail_protection: bool = True,
+        collection_grammar: bool = False,
+        small_size_polish: bool = False,
     ) -> io.NodeOutput:
         config = MonoVectorizeConfig(
             canvas_size=int(canvas_size),
@@ -314,6 +336,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             intent_dp_byte_weight=float(intent_dp_byte_weight),
             intent_dp_curvature_weight=float(intent_dp_curvature_weight),
             intent_dp_coverage=bool(intent_dp_coverage),
+            coverage_sdf=bool(coverage_sdf),
+            semantic_detail_protection=bool(semantic_detail_protection),
+            collection_grammar=bool(collection_grammar),
+            small_size_polish=bool(small_size_polish),
         )
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
@@ -326,18 +352,27 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         svgs: list[str] = []
         paths: list[str] = []
         files: list[dict] = []
-        for index, frame in enumerate(image):
+        pil_images: list[Image.Image] = []
+        for frame in image:
             array = np.clip(255.0 * frame.cpu().numpy(), 0, 255).astype(np.uint8)
             if array.ndim == 2:
-                pil_image = Image.fromarray(array, mode="L")
+                pil_images.append(Image.fromarray(array, mode="L"))
             elif array.shape[2] == 1:
-                pil_image = Image.fromarray(array[:, :, 0], mode="L")
+                pil_images.append(Image.fromarray(array[:, :, 0], mode="L"))
             elif array.shape[2] >= 4:
-                pil_image = Image.fromarray(array[:, :, :4], mode="RGBA")
+                pil_images.append(Image.fromarray(array[:, :, :4], mode="RGBA"))
             else:
-                pil_image = Image.fromarray(array[:, :, :3], mode="RGB")
-
-            result = vectorize_mono_image(pil_image, config)
+                pil_images.append(Image.fromarray(array[:, :, :3], mode="RGB"))
+        for index, pil_image in enumerate(pil_images):
+            frame_config = config
+            if config.collection_grammar:
+                frame_config = replace(
+                    config,
+                    collection_prior=collection_grammar_prior(
+                        pil_images, exclude=index
+                    ),
+                )
+            result = vectorize_mono_image(pil_image, frame_config)
             svgs.append(result.svg)
             entry = {"index": index, "metrics": result.metrics}
             if save_svg:
@@ -385,6 +420,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "intent_dp_byte_weight": float(intent_dp_byte_weight),
                 "intent_dp_curvature_weight": float(intent_dp_curvature_weight),
                 "intent_dp_coverage": bool(intent_dp_coverage),
+                "coverage_sdf": bool(coverage_sdf),
+                "semantic_detail_protection": bool(semantic_detail_protection),
+                "collection_grammar": bool(collection_grammar),
+                "small_size_polish": bool(small_size_polish),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,
