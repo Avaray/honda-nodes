@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+
+- **Macumba naming**: the project remains **Macumba** (evoking black magic) as an umbrella with two engines — **Macumba Mono** for black-and-white character silhouettes and mono-pictograms (the current v2.4.0 engine used by Mono Pictogram to SVG) and **Macumba Color** for flat/colour graphics (planned, not implemented yet). Documentation only; no behaviour or version change.
+
 ### Added
 
 - **New node — Wildcards**: dynamic prompt builder in the Automatic1111/Forge style. A template with `{a|b|c}` choices and `__name__` references to wildcard list files (one entry per line, subfolders as `__sub/name__`) expands into a list of prompts, deterministically for a given seed and with shuffle-bag sampling so batches cover the lists evenly. Optional prefix/suffix (e.g. a fixed style block) is applied to every prompt; outputs are the prompt list, per-prompt filename slugs derived from the subject, and all prompts as one text block. Built for mass prompt/icon production without an LLM in the loop.
