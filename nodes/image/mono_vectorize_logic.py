@@ -151,7 +151,9 @@ def _otsu_threshold(gray: np.ndarray) -> int:
     return int(np.argmax(between_class_variance)) + 1
 
 
-def _label_components(mask: np.ndarray) -> tuple[np.ndarray, list[int], list[bool]]:
+def _label_components(
+    mask: np.ndarray, build_labels: bool = True
+) -> tuple[np.ndarray, list[int], list[bool]]:
     """Label 4-connected components and return areas/border-touch flags.
 
     Run-length labelling with union-find over row runs; this avoids a
@@ -160,7 +162,7 @@ def _label_components(mask: np.ndarray) -> tuple[np.ndarray, list[int], list[boo
     """
 
     height, width = mask.shape
-    labels = np.zeros((height, width), dtype=np.int32)
+    labels = np.zeros((height, width), dtype=np.int32) if build_labels else None
     parent: list[int] = []
     runs: list[tuple[int, int, int, int]] = []  # y, x0, x1, provisional id
 
@@ -175,22 +177,46 @@ def _label_components(mask: np.ndarray) -> tuple[np.ndarray, list[int], list[boo
         if root_first != root_second:
             parent[max(root_first, root_second)] = min(root_first, root_second)
 
+    padded = np.zeros((height, width + 2), dtype=np.int8)
+    padded[:, 1:-1] = mask
+    transitions = np.diff(padded, axis=1)
+    start_ys, start_xs = np.nonzero(transitions == 1)
+    end_xs = np.nonzero(transitions == -1)[1]
     previous: list[tuple[int, int, int]] = []  # x0, x1, provisional id
-    for y in range(height):
-        row = mask[y]
-        transitions = np.diff(np.concatenate([[False], row, [False]]).astype(np.int8))
-        starts = np.nonzero(transitions == 1)[0]
-        ends = np.nonzero(transitions == -1)[0]
-        current: list[tuple[int, int, int]] = []
-        for x0, x1 in zip(starts.tolist(), ends.tolist(), strict=True):
-            provisional = len(parent)
-            parent.append(provisional)
-            for prev_x0, prev_x1, prev_id in previous:
-                if prev_x0 < x1 and x0 < prev_x1:  # 4-connected overlap
-                    union(provisional, prev_id)
-            runs.append((y, x0, x1, provisional))
-            current.append((x0, x1, provisional))
-        previous = current
+    current: list[tuple[int, int, int]] = []
+    current_y = -2
+    prev_index = 0
+    for y, x0, x1 in zip(
+        start_ys.tolist(), start_xs.tolist(), end_xs.tolist(), strict=True
+    ):
+        if y != current_y:
+            previous = current if y == current_y + 1 else []
+            current = []
+            current_y = y
+            prev_index = 0
+        provisional = len(parent)
+        parent.append(provisional)
+        while prev_index < len(previous) and previous[prev_index][1] <= x0:
+            prev_index += 1
+        scan = prev_index
+        while scan < len(previous) and previous[scan][0] < x1:
+            other = previous[scan][2]
+            root = other
+            while parent[root] != root:
+                parent[root] = parent[parent[root]]
+                root = parent[root]
+            if root != provisional:
+                # provisional is its own root at creation; later unions in
+                # this row may have attached it under a smaller root.
+                own = provisional
+                while parent[own] != own:
+                    parent[own] = parent[parent[own]]
+                    own = parent[own]
+                if own != root:
+                    parent[max(own, root)] = min(own, root)
+            scan += 1
+        runs.append((y, x0, x1, provisional))
+        current.append((x0, x1, provisional))
 
     compact: dict[int, int] = {}
     areas: list[int] = []
@@ -202,11 +228,18 @@ def _label_components(mask: np.ndarray) -> tuple[np.ndarray, list[int], list[boo
             areas.append(0)
             touches_border.append(False)
         label = compact[root]
-        labels[y, x0:x1] = label
+        if labels is not None:
+            labels[y, x0:x1] = label
         areas[label - 1] += x1 - x0
         if y == 0 or y == height - 1 or x0 == 0 or x1 == width:
             touches_border[label - 1] = True
     return labels, areas, touches_border
+
+
+def _component_stats(mask: np.ndarray) -> tuple[list[int], list[bool]]:
+    """Areas/border flags only; skips building the label image."""
+    _, areas, touches = _label_components(mask, build_labels=False)
+    return areas, touches
 
 
 def _structured_region(region: np.ndarray, area: int) -> bool:
@@ -230,21 +263,23 @@ def _clean_mask(
     protect_details: bool = False,
 ) -> tuple[np.ndarray, dict]:
     labels, areas, _ = _label_components(mask)
-    cleaned = mask.copy()
     removed = 0
     protected_components = 0
+    keep = np.ones(len(areas) + 1, dtype=bool)
     for label, area in enumerate(areas, start=1):
         if area < min_component_area:
             if protect_details and _structured_region(labels == label, area):
                 protected_components += 1
                 continue
-            cleaned[labels == label] = False
+            keep[label] = False
             removed += 1
+    cleaned = mask & keep[labels]
 
     background_labels, background_areas, touches_border = _label_components(~cleaned)
     filled = 0
     holes = 0
     protected_holes = 0
+    fill = np.zeros(len(background_areas) + 1, dtype=bool)
     for label, (area, border) in enumerate(
         zip(background_areas, touches_border, strict=True), start=1
     ):
@@ -257,12 +292,13 @@ def _clean_mask(
                 protected_holes += 1
                 holes += 1
                 continue
-            cleaned[background_labels == label] = True
+            fill[label] = True
             filled += 1
         else:
             holes += 1
-
-    _, component_areas, _ = _label_components(cleaned)
+    if filled:
+        cleaned = cleaned | fill[background_labels]
+    _, component_areas, _ = _label_components(cleaned, build_labels=False)
     return cleaned, {
         "component_count": len(component_areas),
         "hole_count": holes,
@@ -369,15 +405,22 @@ def _boundary_loops(mask: np.ndarray) -> list[list[Point]]:
         edges_from[start].append(edge)
         all_edges.append(edge)
 
-    ys, xs = np.nonzero(mask)
+    padded = np.zeros((height + 2, width + 2), dtype=bool)
+    padded[1:-1, 1:-1] = mask
+    interior = (
+        padded[:-2, 1:-1] & padded[2:, 1:-1]
+        & padded[1:-1, :-2] & padded[1:-1, 2:]
+    )
+    rows = [row.tobytes() for row in padded]
+    ys, xs = np.nonzero(mask & ~interior)
     for y, x in zip(ys.tolist(), xs.tolist(), strict=True):
-        if y == 0 or not mask[y - 1, x]:
+        if not rows[y][x + 1]:
             add((float(x), float(y)), (float(x + 1), float(y)))
-        if x == width - 1 or not mask[y, x + 1]:
+        if not rows[y + 1][x + 2]:
             add((float(x + 1), float(y)), (float(x + 1), float(y + 1)))
-        if y == height - 1 or not mask[y + 1, x]:
+        if not rows[y + 2][x + 1]:
             add((float(x + 1), float(y + 1)), (float(x), float(y + 1)))
-        if x == 0 or not mask[y, x - 1]:
+        if not rows[y + 1][x]:
             add((float(x), float(y + 1)), (float(x), float(y)))
 
     direction = {(1.0, 0.0): 0, (0.0, 1.0): 1, (-1.0, 0.0): 2, (0.0, -1.0): 3}
@@ -574,6 +617,34 @@ def _unit(vector: Point) -> Point:
     return (vector[0] / length, vector[1] / length)
 
 
+def _cubic_basis(steps: int) -> np.ndarray:
+    """Bernstein coefficients for t = 0..1 in ``steps`` intervals.
+
+    Computed with the same float operations as ``_cubic_point`` so sampled
+    points are bit-identical to the scalar version.
+    """
+    basis = np.empty((steps + 1, 4), dtype=np.float64)
+    for index in range(steps + 1):
+        t = index / steps
+        mt = 1.0 - t
+        basis[index] = (mt**3, 3 * mt**2 * t, 3 * mt * t**2, t**3)
+    return basis
+
+
+_CUBIC_BASIS_24 = _cubic_basis(24)
+_CUBIC_BASIS_32 = _cubic_basis(32)
+_CUBIC_BASIS_40 = _cubic_basis(40)
+
+
+def _cubic_samples(p0, p1, p2, p3, basis: np.ndarray) -> np.ndarray:
+    return (
+        basis[:, 0:1] * np.asarray(p0, dtype=np.float64)
+        + basis[:, 1:2] * np.asarray(p1, dtype=np.float64)
+        + basis[:, 2:3] * np.asarray(p2, dtype=np.float64)
+        + basis[:, 3:4] * np.asarray(p3, dtype=np.float64)
+    )
+
+
 def _cubic_point(p0: Point, p1: Point, p2: Point, p3: Point, t: float) -> Point:
     mt = 1.0 - t
     return (
@@ -735,25 +806,27 @@ def _optimal_polygon_indices(
     sum_yy = prefix(ring[:, 1] ** 2)
     sum_xy = prefix(ring[:, 0] * ring[:, 1])
 
-    best = np.full(count + 1, np.inf)
-    best[0] = 0.0
-    previous = np.full(count + 1, -1, dtype=int)
-    for end in range(2, count + 1):
-        first = max(0, end - max_span)
-        starts = np.arange(first, end)
-        sizes = (end - starts + 1).astype(np.float64)
-        sx = sum_x[end + 1] - sum_x[starts]
-        sy = sum_y[end + 1] - sum_y[starts]
-        sxx = sum_xx[end + 1] - sum_xx[starts]
-        syy = sum_yy[end + 1] - sum_yy[starts]
-        sxy = sum_xy[end + 1] - sum_xy[starts]
-        ax = ring[starts, 0]
-        ay = ring[starts, 1]
-        vx = ring[end, 0] - ax
-        vy = ring[end, 1] - ay
+    # Edge SSE for every (start, end) pair within max_span, vectorised by
+    # offset so the sequential DP scan below is a lean argmin per end.
+    # Elementwise formulas are unchanged, so costs are bit-identical.
+    span_limit = min(max_span, count)
+    # sse_by_end[end, start]: contiguous rows for the DP scan.
+    sse_by_end = np.full((count + 1, count + 1), np.inf)
+    ring_x = ring[:, 0]
+    ring_y = ring[:, 1]
+    for offset in range(1, span_limit + 1):
+        n = count + 1 - offset
+        sizes = float(offset + 1)
+        sx = sum_x[offset + 1 : offset + 1 + n] - sum_x[:n]
+        sy = sum_y[offset + 1 : offset + 1 + n] - sum_y[:n]
+        sxx = sum_xx[offset + 1 : offset + 1 + n] - sum_xx[:n]
+        syy = sum_yy[offset + 1 : offset + 1 + n] - sum_yy[:n]
+        sxy = sum_xy[offset + 1 : offset + 1 + n] - sum_xy[:n]
+        ax = ring_x[:n]
+        ay = ring_y[:n]
+        vx = ring_x[offset : offset + n] - ax
+        vy = ring_y[offset : offset + n] - ay
         cross_offset = ax * vy - ay * vx
-        # Sum of (x*vy - y*vx - cross_offset)^2 over the interval, expanded
-        # through the prefix sums; dividing by |v|^2 gives squared distances.
         cross_sse = (
             vy * vy * sxx
             + vx * vx * syy
@@ -762,15 +835,22 @@ def _optimal_polygon_indices(
             + sizes * cross_offset**2
         )
         length_sq = vx * vx + vy * vy
-        sse = np.where(
+        rows = np.arange(offset, offset + n)
+        sse_by_end[rows, np.arange(n)] = np.where(
             length_sq > 1e-9,
             cross_sse / np.maximum(length_sq, 1e-9),
             np.inf,
         )
-        totals = best[starts] + sse + penalty
+
+    best = np.full(count + 1, np.inf)
+    best[0] = 0.0
+    previous = np.full(count + 1, -1, dtype=int)
+    for end in range(2, count + 1):
+        first = max(0, end - max_span)
+        totals = best[first:end] + sse_by_end[end, first:end] + penalty
         choice = int(np.argmin(totals))
         best[end] = totals[choice]
-        previous[end] = int(starts[choice])
+        previous[end] = first + choice
 
     if previous[count] < 0:
         return list(range(count))
@@ -818,18 +898,9 @@ def _fit_edge_cubic(chain: list[Point]) -> Segment:
             control1, control2 = controls[0], controls[1]
         except np.linalg.LinAlgError:
             break
-        samples = np.array(
-            [
-                _cubic_point(
-                    tuple(start), tuple(control1), tuple(control2), tuple(end), t
-                )
-                for t in np.linspace(0.0, 1.0, 33)
-            ]
-        )
-        distances = np.sqrt(
-            ((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=2)
-        )
-        params = np.linspace(0.0, 1.0, 33)[np.argmin(distances, axis=1)]
+        samples = _cubic_samples(start, control1, control2, end, _CUBIC_BASIS_32)
+        distances_sq = ((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=2)
+        params = np.linspace(0.0, 1.0, 33)[np.argmin(distances_sq, axis=1)]
         params[0] = 0.0
         params[-1] = 1.0
     return ("C", tuple(control1), tuple(control2), tuple(end))
@@ -839,6 +910,29 @@ def _chain_between(loop: list[Point], first: int, last: int) -> list[Point]:
     if last > first:
         return loop[first : last + 1]
     return loop[first:] + loop[: last + 1]
+
+
+def _cached_edge_segment(
+    loop: list[Point],
+    first: int,
+    last: int,
+    config: MonoVectorizeConfig,
+    cache: dict[tuple[int, int], Segment] | None,
+) -> Segment:
+    """Edge segment for a boundary chain, memoised per loop.
+
+    The segment depends only on the chain endpoints and config flags that
+    stay fixed while one loop is processed, yet prune/refit/fair passes
+    recomputed it for every removal iteration and candidate.
+    """
+    if cache is None:
+        return _optimal_edge_segment(_chain_between(loop, first, last), config)
+    key = (first, last)
+    segment = cache.get(key)
+    if segment is None:
+        segment = _optimal_edge_segment(_chain_between(loop, first, last), config)
+        cache[key] = segment
+    return segment
 
 
 def _optimal_edge_segment(
@@ -1177,12 +1271,14 @@ def _optimal_loop_path(
     penalty = config.optimal_path_penalty * scale * scale * mean_step
     indices = _optimal_polygon_indices(loop, penalty, config.optimal_path_max_span)
     vertices = [loop[index] for index in indices]
+    edge_cache: dict[tuple[int, int], Segment] = {}
     segments = [
-        _optimal_edge_segment(
-            _chain_between(
-                loop, indices[position], indices[(position + 1) % len(indices)]
-            ),
+        _cached_edge_segment(
+            loop,
+            indices[position],
+            indices[(position + 1) % len(indices)],
             config,
+            edge_cache,
         )
         for position in range(len(indices))
     ]
@@ -1198,36 +1294,41 @@ def _optimal_loop_path(
             # stays within a small explicit budget versus the standard
             # continuity path.  Detailed small loops where smoothing
             # would erase intended structure keep the standard path.
-            pruned = _prune_glitch_vertices(loop, indices, config)
+            pruned = _prune_glitch_vertices(loop, indices, config, edge_cache)
             std = _continuity_refit(
                 loop, indices, list(vertices), list(segments),
                 replace(config, fair_curve=False), pruned_indices=pruned,
+                edge_cache=edge_cache,
             )
             fair = _continuity_refit(
                 loop, indices, list(vertices), list(segments), config,
-                pruned_indices=pruned,
+                pruned_indices=pruned, edge_cache=edge_cache,
             )
-            std_sampled = _sample_segments(std[0], std[1])
-            fair_sampled = _sample_segments(fair[0], fair[1])
-            std_iou = _loop_iou(loop, std_sampled, config.canvas_size)
-            fair_iou = _loop_iou(loop, fair_sampled, config.canvas_size)
             std_fairness = _fairness_score(std[0], std[1])
             fair_fairness = _fairness_score(fair[0], fair[1])
-            topology_same = _loop_topology(
-                fair_sampled, config.canvas_size
-            ) == _loop_topology(std_sampled, config.canvas_size)
             earns = (
                 fair_fairness <= std_fairness * 0.92
                 or (
                     len(fair[1]) <= 0.85 * len(std[1])
                     and fair_fairness <= std_fairness
                 )
-            )
+            ) and len(fair[1]) <= len(std[1]) + max(2, len(std[1]) // 10)
+            # Pre-gate: raster IoU/topology only when fairness already earns
+            # the smoothing; the acceptance outcome is unchanged.
+            topology_same = False
+            fair_iou = std_iou = 0.0
+            if earns:
+                std_sampled = _sample_segments(std[0], std[1])
+                fair_sampled = _sample_segments(fair[0], fair[1])
+                std_iou = _loop_iou(loop, std_sampled, config.canvas_size)
+                fair_iou = _loop_iou(loop, fair_sampled, config.canvas_size)
+                topology_same = _loop_topology(
+                    fair_sampled, config.canvas_size
+                ) == _loop_topology(std_sampled, config.canvas_size)
             if (
                 topology_same
                 and earns
                 and fair_iou >= std_iou - 0.0035
-                and len(fair[1]) <= len(std[1]) + max(2, len(std[1]) // 10)
             ):
                 start, segments, vertices, accepted, repairs = fair
                 info["fair_accepted"] = True
@@ -1235,7 +1336,7 @@ def _optimal_loop_path(
                 start, segments, vertices, accepted, repairs = std
         else:
             start, segments, vertices, accepted, repairs = _continuity_refit(
-                loop, indices, vertices, segments, config
+                loop, indices, vertices, segments, config, edge_cache=edge_cache
             )
         info["continuity_accepted"] = accepted
         info["continuity_repairs"] = repairs
@@ -1560,13 +1661,12 @@ def _fit_predictive_span(
                 start[1] + start_tangent[1] * alpha1)
     control2 = (end[0] - end_tangent[0] * alpha2,
                 end[1] - end_tangent[1] * alpha2)
-    samples = np.array(
-        [_cubic_point(start, control1, control2, end, t / 40) for t in range(41)]
-    )
-    distances = np.sqrt(
-        ((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=2)
+    samples = _cubic_samples(start, control1, control2, end, _CUBIC_BASIS_40)
+    distances_sq = ((points[:, None, :] - samples[None, :, :]) ** 2).sum(
+        axis=2
     ).min(axis=1)
-    split = int(np.argmax(distances))
+    split = int(np.argmax(distances_sq))
+    distances = np.sqrt(distances_sq)
     tolerance = (
         max(config.continuity_tolerance, config.fair_curve_tolerance)
         if fair
@@ -1659,7 +1759,10 @@ def _fairness_score(start: Point, segments: list[Segment]) -> float:
 
 
 def _chain_deviation(
-    chain: list[Point], start: Point, segments: list[Segment]
+    chain: list[Point],
+    start: Point,
+    segments: list[Segment],
+    cap: float | None = None,
 ) -> float:
     sampled = np.asarray(_sample_segments(start, segments), dtype=np.float64)
     points = np.asarray(chain, dtype=np.float64)
@@ -1670,20 +1773,24 @@ def _chain_deviation(
     starts = sampled[:-1]
     vectors = sampled[1:] - starts
     lengths_sq = (vectors**2).sum(axis=1)
-    relative = points[:, None, :] - starts[None, :, :]
-    ratios = np.where(
-        lengths_sq > 0,
-        (relative * vectors[None, :, :]).sum(axis=2)
-        / np.maximum(lengths_sq, 1e-12),
-        0.0,
-    )
-    ratios = np.clip(ratios, 0.0, 1.0)
-    projections = starts[None, :, :] + ratios[:, :, None] * vectors[None, :, :]
-    return float(
-        np.sqrt(((points[:, None, :] - projections) ** 2).sum(axis=2))
-        .min(axis=1)
-        .max(initial=0.0)
-    )
+    worst_sq = 0.0
+    for begin in range(0, len(points), 64):
+        chunk = points[begin : begin + 64]
+        relative = chunk[:, None, :] - starts[None, :, :]
+        ratios = np.where(
+            lengths_sq > 0,
+            (relative * vectors[None, :, :]).sum(axis=2)
+            / np.maximum(lengths_sq, 1e-12),
+            0.0,
+        )
+        ratios = np.clip(ratios, 0.0, 1.0)
+        projections = starts[None, :, :] + ratios[:, :, None] * vectors[None, :, :]
+        nearest_sq = ((chunk[:, None, :] - projections) ** 2).sum(axis=2).min(axis=1)
+        if len(nearest_sq):
+            worst_sq = max(worst_sq, float(nearest_sq.max()))
+            if cap is not None and worst_sq > cap * cap:
+                return math.sqrt(worst_sq)
+    return math.sqrt(worst_sq)
 
 
 def _repair_glitch_joins(
@@ -1774,7 +1881,7 @@ def _repair_glitch_joins(
             continue
         # Local fidelity guard: the repaired span must stay near the
         # boundary chain it replaces.
-        if _chain_deviation(chain, span_start, replacement) > 3.0 * scale:
+        if _chain_deviation(chain, span_start, replacement, cap=3.0 * scale) > 3.0 * scale:
             failed.add(vertices[worst_index])
             continue
         new_vertices = vertices[: first + 1]
@@ -1797,6 +1904,7 @@ def _prune_glitch_vertices(
     loop: list[Point],
     indices: list[int],
     config: MonoVectorizeConfig,
+    edge_cache: dict[tuple[int, int], Segment] | None = None,
 ) -> list[int]:
     """Remove vertices that interrupt an otherwise predictable stroke.
 
@@ -1815,11 +1923,12 @@ def _prune_glitch_vertices(
     while removals < max_removals and len(indices) > 6:
         vertices = [loop[index] for index in indices]
         segments = [
-            _optimal_edge_segment(
-                _chain_between(
-                    loop, indices[position], indices[(position + 1) % len(indices)]
-                ),
+            _cached_edge_segment(
+                loop,
+                indices[position],
+                indices[(position + 1) % len(indices)],
                 config,
+                edge_cache,
             )
             for position in range(len(indices))
         ]
@@ -1842,8 +1951,10 @@ def _prune_glitch_vertices(
             chain = _chain_between(loop, previous_index, next_index)
             if len(chain) < 3:
                 continue
-            merged = _optimal_edge_segment(chain, config)
-            deviation = _chain_deviation(chain, chain[0], [merged])
+            merged = _cached_edge_segment(
+                loop, previous_index, next_index, config, edge_cache
+            )
+            deviation = _chain_deviation(chain, chain[0], [merged], cap=1.6 * scale)
             if deviation <= 1.6 * scale:
                 best_excess = excess
                 best_position = position
@@ -1867,8 +1978,8 @@ def _loop_topology(points: list[Point], canvas_size: int) -> tuple[int, int]:
         [(x - min_x, y - min_y) for x, y in points], fill=255
     )
     mask = np.asarray(image) > 0
-    _, areas, _ = _label_components(mask)
-    _, background_areas, touches = _label_components(~mask)
+    areas, _ = _component_stats(mask)
+    background_areas, touches = _component_stats(~mask)
     holes = sum(
         1
         for area, border in zip(background_areas, touches, strict=True)
@@ -1884,6 +1995,7 @@ def _continuity_refit(
     segments: list[Segment],
     config: MonoVectorizeConfig,
     pruned_indices: list[int] | None = None,
+    edge_cache: dict[tuple[int, int], Segment] | None = None,
 ) -> tuple[Point, list[Segment], list[Point], bool, int]:
     """Refit smooth runs between persistent corners with predicted tangents.
 
@@ -1897,16 +2009,17 @@ def _continuity_refit(
     if len(indices) < 4 or len(loop) < 24:
         return vertices[0], segments, vertices, False, 0
     if pruned_indices is None:
-        pruned_indices = _prune_glitch_vertices(loop, indices, config)
+        pruned_indices = _prune_glitch_vertices(loop, indices, config, edge_cache)
     if pruned_indices != indices:
         indices = pruned_indices
         vertices = [loop[index] for index in indices]
         segments = [
-            _optimal_edge_segment(
-                _chain_between(
-                    loop, indices[position], indices[(position + 1) % len(indices)]
-                ),
+            _cached_edge_segment(
+                loop,
+                indices[position],
+                indices[(position + 1) % len(indices)],
                 config,
+                edge_cache,
             )
             for position in range(len(indices))
         ]
@@ -1955,7 +2068,7 @@ def _continuity_refit(
             run_start = vertices[first_position % count]
             original_score = _open_run_score(run_start, original_run)
             fitted_score = _open_run_score(run_start, fitted)
-            deviation = _chain_deviation(chain, run_start, fitted)
+            deviation = _chain_deviation(chain, run_start, fitted, cap=3.5 * scale)
             # Per-run acceptance: continuity must improve (or the run must
             # become simpler without getting worse) while staying close to
             # the boundary chain it replaces.
@@ -2025,13 +2138,12 @@ def _continuity_refit(
         # The full fairness budget is earned only by a candidate that
         # genuinely simplifies the loop; a marginal refit may not spend it.
         iou_budget = min(iou_budget, 0.002)
-    topology_changed = _loop_topology(
+    if candidate_iou < original_iou - iou_budget or _loop_topology(
         _sample_segments(start_vertex, candidate), config.canvas_size
     ) != _loop_topology(
         _sample_segments(original_vertices[0], original_segments),
         config.canvas_size,
-    )
-    if topology_changed or candidate_iou < original_iou - iou_budget:
+    ):
         if vertices != original_vertices:
             return vertices[0], segments, vertices, True, _repairs
         return original_vertices[0], original_segments, original_vertices, False, 0
@@ -2056,8 +2168,10 @@ def _sample_segments(start: Point, segments: list[Segment]) -> list[Point]:
             current = end
         elif segment[0] == "C":
             _, c1, c2, end = segment
-            for step in range(1, 25):
-                points.append(_cubic_point(current, c1, c2, end, step / 24))
+            sampled = _cubic_samples(current, c1, c2, end, _CUBIC_BASIS_24)
+            points.extend(
+                (float(x), float(y)) for x, y in sampled[1:].tolist()
+            )
             current = end
     return points
 

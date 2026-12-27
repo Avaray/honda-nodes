@@ -46,6 +46,7 @@ const MACUMBA_DEFAULTS = {
     fair_curve: true,
     fair_curve_tolerance: 1.6,
     fair_curve_window: 12.0,
+    parallel_workers: 1,
 };
 
 function resetMacumbaDefaults(node) {

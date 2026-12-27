@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
 import re
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 
 import folder_paths
@@ -20,6 +22,18 @@ from .mono_vectorize_logic import (
     collection_grammar_prior,
     vectorize_mono_image,
 )
+
+
+def _vectorize_frame(job):
+    """Worker-process entry: (mode, size, raw bytes, config) -> result.
+
+    Spawn context is used by the caller so no CUDA/ComfyUI state is forked
+    into workers; only plain image bytes and the config cross over.
+    """
+    mode, size, raw, config = job
+    image = Image.frombytes(mode, size, raw)
+    result = vectorize_mono_image(image, config)
+    return result.svg, result.metrics
 
 
 def _safe_prefix(value: str) -> str:
@@ -265,6 +279,11 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     display_name="Fair Curve Window",
                     tooltip="Arc-length window (px at 512) for the quadratic fair-anchor estimate.",
                 ),
+                io.Int.Input(
+                    "parallel_workers", default=1, min=1, max=16, step=1,
+                    display_name="Parallel Workers",
+                    tooltip="Worker processes for batch conversion (spawn). 1 = sequential in-process, the safe default inside ComfyUI.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -319,6 +338,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         fair_curve: bool = True,
         fair_curve_tolerance: float = 1.6,
         fair_curve_window: float = 12.0,
+        parallel_workers: int = 1,
     ) -> io.NodeOutput:
         config = MonoVectorizeConfig(
             canvas_size=int(canvas_size),
@@ -383,7 +403,8 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 pil_images.append(Image.fromarray(array[:, :, :4], mode="RGBA"))
             else:
                 pil_images.append(Image.fromarray(array[:, :, :3], mode="RGB"))
-        for index, pil_image in enumerate(pil_images):
+        frame_configs = []
+        for index in range(len(pil_images)):
             frame_config = config
             if config.collection_grammar:
                 frame_config = replace(
@@ -392,13 +413,32 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                         pil_images, exclude=index
                     ),
                 )
-            result = vectorize_mono_image(pil_image, frame_config)
-            svgs.append(result.svg)
-            entry = {"index": index, "metrics": result.metrics}
+            frame_configs.append(frame_config)
+        workers = max(1, int(parallel_workers))
+        if workers > 1 and len(pil_images) > 1:
+            jobs = [
+                (image.mode, image.size, image.tobytes(), frame_configs[index])
+                for index, image in enumerate(pil_images)
+            ]
+            context = multiprocessing.get_context("spawn")
+            with ProcessPoolExecutor(
+                max_workers=min(workers, len(jobs)), mp_context=context
+            ) as pool:
+                results = list(pool.map(_vectorize_frame, jobs))
+        else:
+            results = [
+                (lambda r: (r.svg, r.metrics))(
+                    vectorize_mono_image(image, frame_configs[index])
+                )
+                for index, image in enumerate(pil_images)
+            ]
+        for index, (svg, metrics) in enumerate(results):
+            svgs.append(svg)
+            entry = {"index": index, "metrics": metrics}
             if save_svg:
                 path = os.path.join(directory, f"{prefix}_{counter + index:05d}.svg")
                 with open(path, "w", encoding="utf-8") as handle:
-                    handle.write(result.svg)
+                    handle.write(svg)
                 paths.append(path)
                 entry["path"] = path
             files.append(entry)
@@ -447,6 +487,7 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "fair_curve": bool(fair_curve),
                 "fair_curve_tolerance": float(fair_curve_tolerance),
                 "fair_curve_window": float(fair_curve_window),
+                "parallel_workers": int(parallel_workers),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,

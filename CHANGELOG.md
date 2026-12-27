@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Changed
 
+- **Macumba Mono speed**: profile-guided Python optimisation with identical SVG output — edge-segment caching across prune/refit/fair passes, vectorised DP edge costs, whole-image run-length labelling, fair-curve pre-gate before raster gates, and vectorised cubic sampling. Mono Pictogram to SVG gains a **Parallel Workers** input (default 1 = sequential; >1 uses spawn worker processes for batches).
+
 - **Macumba naming**: the project remains **Macumba** (evoking black magic) as an umbrella with two engines — **Macumba Mono** for black-and-white character silhouettes and mono-pictograms (the current v2.4.0 engine used by Mono Pictogram to SVG) and **Macumba Color** for flat/colour graphics (planned, not implemented yet). Documentation only; no behaviour or version change.
 
 ### Added
