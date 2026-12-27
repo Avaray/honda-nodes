@@ -35,6 +35,10 @@ const MACUMBA_DEFAULTS = {
     mdl_merge_weight: 0.5,
     curve_fairness: true,
     fairness_iou_budget: 0.005,
+    intent_dp: false,
+    intent_dp_byte_weight: 1.5,
+    intent_dp_curvature_weight: 0.05,
+    intent_dp_coverage: false,
 };
 
 function resetMacumbaDefaults(node) {

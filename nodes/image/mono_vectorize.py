@@ -215,6 +215,24 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     display_name="Fairness IoU Budget",
                     tooltip="Maximum render-back IoU the fairness acceptance may spend to stop following pixel staircases.",
                 ),
+                io.Boolean.Input(
+                    "intent_dp", default=False, display_name="Intent DP (candidate)",
+                    tooltip="Candidate after v2.2.0: dominant-point DP with tangent-class state and MDL byte cost; accepted per loop only through IoU/topology gates. Slower, opt-in.",
+                ),
+                io.Float.Input(
+                    "intent_dp_byte_weight", default=1.5, min=0.0, max=20.0, step=0.1,
+                    display_name="Intent DP Byte Weight",
+                    tooltip="MDL cost per compact SVG byte in Intent DP. Higher simplifies more.",
+                ),
+                io.Float.Input(
+                    "intent_dp_curvature_weight", default=0.05, min=0.0, max=5.0, step=0.01,
+                    display_name="Intent DP Curvature Weight",
+                    tooltip="Tangent-jump penalty weight in Intent DP; waived at persistent corners.",
+                ),
+                io.Boolean.Input(
+                    "intent_dp_coverage", default=False, display_name="Intent DP Coverage",
+                    tooltip="Weight Intent DP residuals by grayscale coverage certainty, so anti-aliased edge pixels pull the fit less.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -258,6 +276,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         mdl_merge_weight: float = 0.5,
         curve_fairness: bool = True,
         fairness_iou_budget: float = 0.005,
+        intent_dp: bool = False,
+        intent_dp_byte_weight: float = 1.5,
+        intent_dp_curvature_weight: float = 0.05,
+        intent_dp_coverage: bool = False,
     ) -> io.NodeOutput:
         config = MonoVectorizeConfig(
             canvas_size=int(canvas_size),
@@ -288,6 +310,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             mdl_merge_weight=float(mdl_merge_weight),
             curve_fairness=bool(curve_fairness),
             fairness_iou_budget=float(fairness_iou_budget),
+            intent_dp=bool(intent_dp),
+            intent_dp_byte_weight=float(intent_dp_byte_weight),
+            intent_dp_curvature_weight=float(intent_dp_curvature_weight),
+            intent_dp_coverage=bool(intent_dp_coverage),
         )
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
@@ -355,6 +381,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "mdl_merge_weight": float(mdl_merge_weight),
                 "curve_fairness": bool(curve_fairness),
                 "fairness_iou_budget": float(fairness_iou_budget),
+                "intent_dp": bool(intent_dp),
+                "intent_dp_byte_weight": float(intent_dp_byte_weight),
+                "intent_dp_curvature_weight": float(intent_dp_curvature_weight),
+                "intent_dp_coverage": bool(intent_dp_coverage),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,

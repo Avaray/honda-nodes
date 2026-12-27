@@ -71,6 +71,18 @@ class MonoVectorizeConfig:
     # render-back IoU budget instead of fidelity to pixel staircases.
     curve_fairness: bool = True
     fairness_iou_budget: float = 0.005
+    # Intent DP candidate (after v2.2.0, toggleable): dynamic programming
+    # over dominant points with tangent-class state; actions are line,
+    # arc/biarc cubic and Hermite cubic, priced by MDL (compact SVG bytes)
+    # plus robust residual and tangent-jump penalties.  A loop result is
+    # accepted only through IoU/topology gates against the v2.2.0 path.
+    intent_dp: bool = False
+    intent_dp_byte_weight: float = 1.5
+    intent_dp_curvature_weight: float = 0.05
+    # Coverage/SDF residual option: weight Intent DP chain residuals by
+    # grayscale coverage certainty, so anti-aliased edge pixels (alpha
+    # near 0.5) pull the fit less than certain black/white pixels.
+    intent_dp_coverage: bool = False
 
 
 @dataclass(frozen=True)
@@ -813,8 +825,277 @@ def _optimal_edge_segment(
     return ("L", end)
 
 
-def _optimal_loop_path(
+
+def _intent_candidates(
     loop: list[Point], config: MonoVectorizeConfig
+) -> tuple[list[int], set[int]]:
+    """Dominant points for Intent DP: optimal-polygon vertices at a finer
+    penalty, persistent corners, and curvature-turn local maxima."""
+    count = len(loop)
+    scale = config.canvas_size / 512.0
+    steps = [
+        math.dist(loop[index], loop[(index + 1) % count])
+        for index in range(count)
+    ]
+    mean_step = sum(steps) / count if count else 1.0
+    penalty = config.optimal_path_penalty * scale * scale * mean_step
+    candidates = set(
+        _optimal_polygon_indices(
+            loop, penalty * 0.45, config.optimal_path_max_span
+        )
+    )
+    points = np.asarray(loop, dtype=np.float64)
+
+    def turns(window: int) -> np.ndarray:
+        before = np.roll(points, window, axis=0)
+        after = np.roll(points, -window, axis=0)
+        first = np.arctan2(points[:, 1] - before[:, 1], points[:, 0] - before[:, 0])
+        second = np.arctan2(after[:, 1] - points[:, 1], after[:, 0] - points[:, 0])
+        diff = np.abs(np.degrees(second - first)) % 360.0
+        return np.minimum(diff, 360.0 - diff)
+
+    turn8, turn12, turn16, turn32 = turns(8), turns(12), turns(16), turns(32)
+    corners: set[int] = set()
+    for index in range(count):
+        if (turn16[index] >= 50.0 and turn32[index] >= 38.0) or (
+            turn8[index] >= 75.0 and turn16[index] >= 55.0
+        ):
+            corners.add(index)
+            candidates.add(index)
+        if (
+            turn12[index] >= 28.0
+            and turn12[index] >= turn12[(index - 4) % count]
+            and turn12[index] >= turn12[(index + 4) % count]
+        ):
+            candidates.add(index)
+    ordered = sorted(candidates)
+    if len(ordered) > 200:
+        stride = len(ordered) / 200
+        ordered = sorted(
+            corners | {ordered[int(k * stride)] for k in range(200)}
+        )
+    return ordered, corners
+
+
+def _arc_segment(chain: list[Point]) -> Segment | None:
+    """Circular-arc action as one cubic, when the chain is arc-like."""
+    points = np.asarray(chain, dtype=np.float64)
+    if len(points) < 6:
+        return None
+    x, y = points[:, 0], points[:, 1]
+    matrix = np.column_stack([2 * x, 2 * y, np.ones(len(points))])
+    try:
+        solution, *_ = np.linalg.lstsq(matrix, x * x + y * y, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    cx, cy, offset = solution
+    radius = math.sqrt(max(offset + cx * cx + cy * cy, 0.0))
+    if not 8.0 < radius < 900.0:
+        return None
+    deviation = np.abs(np.hypot(x - cx, y - cy) - radius)
+    if float(deviation.max(initial=0.0)) > 1.6:
+        return None
+    start, end = points[0], points[-1]
+    angle0 = math.atan2(start[1] - cy, start[0] - cx)
+    angle1 = math.atan2(end[1] - cy, end[0] - cx)
+    middle = points[len(points) // 2]
+    angle_mid = math.atan2(middle[1] - cy, middle[0] - cx)
+
+    def normalize_angle(angle: float) -> float:
+        while angle <= -math.pi:
+            angle += 2 * math.pi
+        while angle > math.pi:
+            angle -= 2 * math.pi
+        return angle
+
+    sweep = normalize_angle(angle1 - angle0)
+    if abs(normalize_angle(angle_mid - angle0)) > abs(sweep) + 0.2:
+        sweep = sweep - 2 * math.pi if sweep > 0 else sweep + 2 * math.pi
+    if not 0.12 < abs(sweep) < 1.9:
+        return None
+    kappa = 4.0 / 3.0 * math.tan(sweep / 4.0)
+    sign = 1.0 if sweep > 0 else -1.0
+
+    def tangent(angle: float) -> np.ndarray:
+        return np.array([-math.sin(angle), math.cos(angle)]) * sign
+
+    control1 = start + tangent(angle0) * kappa * radius
+    control2 = end - tangent(angle1) * kappa * radius
+    return ("C", tuple(control1), tuple(control2), tuple(end))
+
+
+def _intent_edge_actions(
+    loop: list[Point], first: int, last: int, config: MonoVectorizeConfig,
+    coverage: np.ndarray | None = None,
+) -> list[tuple[Segment, float, float, float]]:
+    """Line / arc / Hermite-cubic actions for one candidate edge.
+
+    Cost is MDL: robust (Huber) residual of the boundary chain against the
+    segment plus ``intent_dp_byte_weight`` times the real compact-SVG byte
+    length of the segment.  Returns (segment, cost, outgoing angle,
+    incoming angle) tuples.
+    """
+    chain = _chain_between(loop, first, last)
+    if len(chain) < 2:
+        return []
+    start = chain[0]
+    points = np.asarray(chain, dtype=np.float64)
+    chord = points[-1] - points[0]
+    length = float(np.hypot(*chord))
+    actions: list[Segment] = [("L", chain[-1])]
+    if length > 10.0:
+        deviation = np.abs(
+            (points[:, 0] - points[0, 0]) * chord[1]
+            - (points[:, 1] - points[0, 1]) * chord[0]
+        ) / length
+        chain_deviation = float(deviation.max(initial=0.0))
+        if chain_deviation > config.optimal_curve_deviation:
+            reach = max(1, len(chain) // 7)
+            tangent0 = np.asarray(chain[reach], dtype=np.float64) - points[0]
+            tangent0 = tangent0 / max(float(np.hypot(*tangent0)), 1e-9)
+            tangent1 = points[-1] - np.asarray(chain[-1 - reach], dtype=np.float64)
+            tangent1 = tangent1 / max(float(np.hypot(*tangent1)), 1e-9)
+            cubic: Segment = (
+                "C",
+                tuple(points[0] + tangent0 * length / 3.0),
+                tuple(points[-1] - tangent1 * length / 3.0),
+                tuple(points[-1]),
+            )
+            if config.curve_fairness:
+                sampled = np.asarray(_sample_segments(start, [cubic]), dtype=np.float64)
+                sampled_deviation = np.abs(
+                    (sampled[:, 0] - points[0, 0]) * chord[1]
+                    - (sampled[:, 1] - points[0, 1]) * chord[0]
+                ) / length
+                if float(sampled_deviation.max(initial=0.0)) <= (
+                    chain_deviation + 0.15
+                ):
+                    actions.append(cubic)
+            else:
+                actions.append(cubic)
+            arc = _arc_segment(chain)
+            if arc is not None:
+                actions.append(arc)
+    chain_points = points[:: max(1, len(chain) // 60)]
+    priced = []
+    for segment in actions:
+        sampled = np.asarray(_sample_segments(start, [segment]), dtype=np.float64)
+        distances = np.sqrt(
+            ((chain_points[:, None, :] - sampled[None, :, :]) ** 2).sum(axis=2)
+        ).min(axis=1)
+        huber = np.where(distances <= 1.5, distances**2, 3.0 * distances - 2.25)
+        if coverage is not None:
+            # Bilinear coverage certainty at chain points (canvas coords).
+            xs = np.clip(chain_points[:, 0], 0, coverage.shape[1] - 1.001)
+            ys = np.clip(chain_points[:, 1], 0, coverage.shape[0] - 1.001)
+            x0, y0 = xs.astype(int), ys.astype(int)
+            fx, fy = xs - x0, ys - y0
+            alpha = (
+                coverage[y0, x0] * (1 - fx) * (1 - fy)
+                + coverage[y0, x0 + 1] * fx * (1 - fy)
+                + coverage[y0 + 1, x0] * (1 - fx) * fy
+                + coverage[y0 + 1, x0 + 1] * fx * fy
+            )
+            certainty = 0.35 + 0.65 * np.abs(2.0 * alpha - 1.0)
+            huber = huber * certainty
+        residual = float(huber.sum())
+        byte_count = len(_compact_path_data(start, [segment], 0.1))
+        _, incoming, outgoing, _ = _segment_endpoint_tangents(start, [segment])
+        priced.append(
+            (
+                segment,
+                residual + config.intent_dp_byte_weight * byte_count,
+                outgoing[0],
+                incoming[0],
+            )
+        )
+    return priced
+
+
+def _intent_loop_path(
+    loop: list[Point], config: MonoVectorizeConfig,
+    coverage: np.ndarray | None = None,
+) -> tuple[Point, list[Segment]] | None:
+    """Intent DP over dominant points with tangent-class state.
+
+    The state is (candidate position, incoming tangent class of 22.5
+    degrees); transitions pay the MDL edge cost plus a quadratic tangent
+    -jump penalty, waived at persistent corners where a designed corner
+    may turn freely.  The ring is broken at the first candidate and the
+    closing edge returns to it.
+    """
+    candidates, corners = _intent_candidates(loop, config)
+    count = len(candidates)
+    if count < 3:
+        return None
+    ring = len(loop)
+    max_candidate_span = 10
+    max_boundary_span = 220
+    edges: dict[tuple[int, int], list[tuple[Segment, float, float, float]]] = {}
+    for first in range(count):
+        for last in range(first + 1, min(count, first + max_candidate_span + 1)):
+            span = (candidates[last] - candidates[first]) % ring
+            if span == 0 or span > max_boundary_span:
+                continue
+            actions = _intent_edge_actions(
+                loop, candidates[first], candidates[last], config, coverage
+            )
+            if actions:
+                edges[(first, last)] = actions
+        if first > 0:
+            span = (candidates[0] - candidates[first]) % ring
+            if 0 < span <= max_boundary_span:
+                actions = _intent_edge_actions(
+                    loop, candidates[first], candidates[0], config, coverage
+                )
+                if actions:
+                    edges[(first, count)] = actions
+
+    def tangent_class(angle: float) -> int:
+        return int(round(angle / 22.5)) % 16
+
+    # dp[position][tangent class] = (cost, previous position, previous
+    # class, segment); position == count is the closing return to start.
+    dp: list[dict] = [dict() for _ in range(count + 1)]
+    dp[0][None] = (0.0, None, None, None)
+    for first in range(count):
+        if not dp[first]:
+            continue
+        for last in range(first + 1, min(count + 1, first + max_candidate_span + 1)):
+            actions = edges.get((first, last))
+            if not actions:
+                continue
+            for segment, cost, outgoing, incoming in actions:
+                cls = tangent_class(incoming)
+                for previous_class, (previous_cost, _, _, _) in list(
+                    dp[first].items()
+                ):
+                    jump_penalty = 0.0
+                    if previous_class is not None and candidates[first] not in corners:
+                        jump = _angle_difference(previous_class * 22.5, outgoing)
+                        jump_penalty = (
+                            config.intent_dp_curvature_weight * jump * jump / 10.0
+                        )
+                    total = previous_cost + cost + jump_penalty
+                    current = dp[last].get(cls)
+                    if current is None or total < current[0]:
+                        dp[last][cls] = (total, first, previous_class, segment)
+    if not dp[count]:
+        return None
+    best_class = min(dp[count], key=lambda cls: dp[count][cls][0])
+    segments: list[Segment] = []
+    position, cls = count, best_class
+    while position > 0:
+        _, previous_position, previous_class, segment = dp[position][cls]
+        segments.append(segment)
+        position, cls = previous_position, previous_class
+    segments.reverse()
+    return loop[candidates[0]], segments
+
+
+def _optimal_loop_path(
+    loop: list[Point], config: MonoVectorizeConfig,
+    coverage: np.ndarray | None = None,
 ) -> tuple[Point, list[Segment], list[Point]]:
     """Optimal-polygon path for one exact boundary loop.
 
@@ -845,18 +1126,43 @@ def _optimal_loop_path(
         )
         for position in range(len(indices))
     ]
+    info = {"continuity_accepted": False, "continuity_repairs": 0,
+            "intent_accepted": False}
+    start = vertices[0]
     if config.continuity and config.smooth:
         start, segments, vertices, accepted, repairs = _continuity_refit(
             loop, indices, vertices, segments, config
         )
-        return start, segments, vertices, {
-            "continuity_accepted": accepted,
-            "continuity_repairs": repairs,
-        }
-    return vertices[0], segments, vertices, {
-        "continuity_accepted": False,
-        "continuity_repairs": 0,
-    }
+        info["continuity_accepted"] = accepted
+        info["continuity_repairs"] = repairs
+    if config.intent_dp and config.smooth:
+        intent = _intent_loop_path(loop, config, coverage)
+        if intent is not None:
+            intent_start, intent_segments = intent
+            standard_iou = _loop_iou(
+                loop, _sample_segments(start, segments), config.canvas_size
+            )
+            intent_sampled = _sample_segments(intent_start, intent_segments)
+            intent_iou = _loop_iou(loop, intent_sampled, config.canvas_size)
+            # Acceptance gates: fidelity and topology must not regress
+            # against the v2.2.0 path, and the Intent result must actually
+            # simplify (fewer segments) or match fidelity, so thin details
+            # and the fairness/leg fixes are never traded away silently.
+            if (
+                intent_iou >= standard_iou - 0.0008
+                and _loop_topology(intent_sampled, config.canvas_size)
+                == _loop_topology(
+                    _sample_segments(start, segments), config.canvas_size
+                )
+                and (
+                    len(intent_segments) < len(segments)
+                    or intent_iou >= standard_iou
+                )
+            ):
+                start, segments = intent_start, intent_segments
+                vertices = [start] + [_segment_end(seg) for seg in segments]
+                info["intent_accepted"] = True
+    return start, segments, vertices, info
 
 
 def _direction_angle(vector: Point) -> float:
@@ -2102,7 +2408,33 @@ def vectorize_mono_image(
         raise ValueError("mdl_merge_weight must not be negative")
     if config.fairness_iou_budget < 0:
         raise ValueError("fairness_iou_budget must not be negative")
+    if config.intent_dp_byte_weight < 0:
+        raise ValueError("intent_dp_byte_weight must not be negative")
+    if config.intent_dp_curvature_weight < 0:
+        raise ValueError("intent_dp_curvature_weight must not be negative")
 
+    coverage = None
+    if config.intent_dp and config.intent_dp_coverage:
+        # Coverage alpha from grayscale: foreground/background levels from
+        # percentiles, resized into canvas coordinates with the same
+        # normalization transform as the boundary loops.
+        rgba = image.convert("RGBA")
+        background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        background.alpha_composite(rgba)
+        gray = np.asarray(background.convert("L"), dtype=np.float64)
+        low, high = np.percentile(gray, [2, 98])
+        alpha = np.clip((high - gray) / max(high - low, 1.0), 0.0, 1.0)
+        crop = alpha[min_y:max_y, min_x:max_x]
+        resized = Image.fromarray((crop * 255).astype(np.uint8)).resize(
+            (max(1, round(source_width * scale)), max(1, round(source_height * scale))),
+            Image.BILINEAR,
+        )
+        coverage = np.zeros((config.canvas_size, config.canvas_size), dtype=np.float64)
+        top, left = round(offset_y), round(offset_x)
+        height, width = resized.size[1], resized.size[0]
+        coverage[top : top + height, left : left + width] = (
+            np.asarray(resized, dtype=np.float64) / 255.0
+        )
     loops = _boundary_loops(mask) if config.optimal_path else _marching_squares(mask)
     transformed: list[list[Point]] = []
     path_parts: list[str] = []
@@ -2111,6 +2443,7 @@ def vectorize_mono_image(
     segment_count = 0
     continuity_accepted_loops = 0
     continuity_repairs = 0
+    intent_accepted_loops = 0
     mdl_merges = 0
     for loop in loops:
         scaled = [
@@ -2119,12 +2452,15 @@ def vectorize_mono_image(
         ]
         if config.optimal_path:
             start, segments, simplified, loop_info = _optimal_loop_path(
-                scaled, config
+                scaled, config, coverage
             )
             continuity_accepted_loops += int(loop_info["continuity_accepted"])
             continuity_repairs += int(loop_info["continuity_repairs"])
+            intent_accepted_loops += int(loop_info.get("intent_accepted", False))
             mode = (
-                "optimal+continuity"
+                "optimal+intent"
+                if loop_info.get("intent_accepted")
+                else "optimal+continuity"
                 if loop_info["continuity_accepted"]
                 else "optimal"
             )
@@ -2190,6 +2526,7 @@ def vectorize_mono_image(
         "segment_count": segment_count,
         "continuity_accepted_loops": continuity_accepted_loops,
         "continuity_repairs": continuity_repairs,
+        "intent_accepted_loops": intent_accepted_loops,
         "mdl_merges": mdl_merges,
         "selected_path_modes": selected_modes,
         "render_back_iou": round(iou_total / len(transformed), 6) if transformed else 1.0,
