@@ -11,8 +11,9 @@ requires_macumba = pytest.mark.skipif(
     reason="macumba-svg package is not installed",
 )
 
-# Advanced tunables of the removed embedded engine; the macumba-svg
-# package API has no equivalent for them, so the node must not offer them.
+# Inputs the node must not offer: advanced tunables of the removed
+# embedded engine (no macumba-svg package equivalent) and the duotone
+# inputs, dropped ahead of Macumba removing duotone in its next release.
 REMOVED_INPUTS = {
     "corner_detection", "corner_angle", "limit_curve_offset",
     "max_curve_offset", "segment_length_smoothing", "bezier_fitting",
@@ -24,6 +25,7 @@ REMOVED_INPUTS = {
     "intent_dp_byte_weight", "intent_dp_curvature_weight",
     "intent_dp_coverage", "coverage_sdf", "collection_grammar",
     "small_size_polish", "fair_curve_tolerance", "fair_curve_window",
+    "duotone", "duotone_opacity",
 }
 
 
@@ -53,13 +55,11 @@ def test_schema_defaults_are_balanced_sweet_spot():
     assert inputs["compact_path"].kwargs["default"] is True
     assert inputs["semantic_detail_protection"].kwargs["default"] is True
     assert inputs["fair_curve"].kwargs["default"] is True
-    assert inputs["duotone"].kwargs["default"] is False
-    assert inputs["duotone_opacity"].kwargs["default"] == 0.2
     assert inputs["preserve_framing"].kwargs["default"] is False
     assert not REMOVED_INPUTS & inputs.keys()
     # New package options are appended after the long-standing inputs.
-    assert [item.id for item in schema.inputs][-3:] == [
-        "duotone", "duotone_opacity", "preserve_framing",
+    assert [item.id for item in schema.inputs][-2:] == [
+        "parallel_workers", "preserve_framing",
     ]
     assert schema.outputs[0].kwargs.get("is_output_list") is True
 
@@ -97,7 +97,8 @@ def test_execute_returns_svg_list_paths_and_report(tmp_path):
     assert report["config"]["optimal_path"] is True
     assert report["config"]["continuity"] is True
     assert report["config"]["compact_path"] is True
-    assert report["config"]["duotone"] is False
+    assert "duotone" not in report["config"]
+    assert "duotone_opacity" not in report["config"]
     assert report["config"]["preserve_framing"] is False
     assert "continuity_accepted_loops" in report["files"][0]["metrics"]
     assert "continuity_repairs" in report["files"][0]["metrics"]
@@ -109,21 +110,19 @@ def test_execute_returns_svg_list_paths_and_report(tmp_path):
 
 
 @requires_macumba
-def test_execute_duotone_and_preserve_framing(tmp_path):
+def test_execute_preserve_framing(tmp_path):
     node = mod("nodes.image.mono_vectorize").HondaMonoPictogramToSVG
     out = node.execute(
         pictogram_batch(1),
         output_directory=str(tmp_path),
         save_svg=False,
-        duotone=True,
-        duotone_opacity=0.25,
         preserve_framing=True,
     )
     svgs, _paths, report_json = out.args
-    assert 'fill-opacity="0.25"' in svgs[0]
+    assert "fill-opacity" not in svgs[0]
     report = json.loads(report_json)
-    assert report["files"][0]["metrics"]["layer_count"] == 2
-    assert report["config"]["duotone"] is True
+    assert report["files"][0]["metrics"]["layer_count"] == 1
+    assert "duotone" not in report["config"]
     assert report["config"]["preserve_framing"] is True
 
 
@@ -164,8 +163,7 @@ def test_frontend_reset_button_has_macumba_defaults():
     assert "compact_path: true" in js
     assert "semantic_detail_protection: true" in js
     assert "fair_curve: true" in js
-    assert "duotone: false" in js
-    assert "duotone_opacity: 0.2" in js
+    assert "duotone" not in js.lower()
     assert "preserve_framing: false" in js
     assert 'threshold_mode: "auto (Otsu)"' in js
     assert "serialize: false" in js

@@ -51,13 +51,12 @@ def test_mono_uses_real_package_with_options():
             "threshold": 100, "smooth": False, "optimal_path": True,
             "continuity": False, "fair_curve": True,
             "semantic_detail_protection": True, "compact_path": True,
-            "preserve_framing": False, "duotone": True,
-            "duotone_opacity": 0.25,
+            "preserve_framing": False,
         },
     )
     assert 'viewBox="0 0 256 256"' in svg
     assert 'fill="currentColor"' in svg
-    assert 'fill-opacity="0.25"' in svg
+    assert "fill-opacity" not in svg
     assert metrics["engine"] == "mono"
     assert metrics["canvas_size"] == 256
     assert info == {"backend": "macumba-svg", "macumba_version": macumba.__version__}

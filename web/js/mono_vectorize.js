@@ -20,8 +20,6 @@ const MACUMBA_DEFAULTS = {
     semantic_detail_protection: true,
     fair_curve: true,
     parallel_workers: 1,
-    duotone: false,
-    duotone_opacity: 0.2,
     preserve_framing: false,
 };
 
@@ -53,7 +51,7 @@ app.registerExtension({
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = "Reset to Macumba defaults";
-            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, optimal path, line continuity, duotone off and save enabled";
+            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, optimal path, line continuity and save enabled";
             button.style.cssText = [
                 "width:100%",
                 "padding:6px 10px",

@@ -13,7 +13,7 @@ Package API (macumba-svg 0.2.x, ``macumba.__version__``)::
                  padding=0.0625, threshold=None, smooth=True,
                  optimal_path=True, continuity=True, fair_curve=True,
                  semantic_detail_protection=True, compact_path=True,
-                 preserve_framing=False, duotone=False, duotone_opacity=0.2)
+                 preserve_framing=False)
                  -> {"svg": str, "report": dict}
     convert_color(rgba, width, height, *, max_colors=14, canvas=512,
                   padding=0.0625, outline_detection=True,

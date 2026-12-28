@@ -154,15 +154,6 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     tooltip="Worker processes for batch conversion (spawn). 1 = sequential in-process, the safe default inside ComfyUI.",
                 ),
                 io.Boolean.Input(
-                    "duotone", default=False, display_name="Duotone",
-                    tooltip="Add a translucent currentColor fill layer under the main silhouette (two-tone icon).",
-                ),
-                io.Float.Input(
-                    "duotone_opacity", default=0.2, min=0.15, max=0.30, step=0.01,
-                    display_name="Duotone Opacity",
-                    tooltip="Fill opacity of the duotone layer. Used only when Duotone is on.",
-                ),
-                io.Boolean.Input(
                     "preserve_framing", default=False, display_name="Preserve Framing",
                     tooltip="Keep the source image framing instead of trimming to the silhouette and re-padding. Padding % still applies.",
                 ),
@@ -194,8 +185,6 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         semantic_detail_protection: bool = True,
         fair_curve: bool = True,
         parallel_workers: int = 1,
-        duotone: bool = False,
-        duotone_opacity: float = 0.2,
         preserve_framing: bool = False,
     ) -> io.NodeOutput:
         options = {
@@ -211,8 +200,6 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             "semantic_detail_protection": bool(semantic_detail_protection),
             "compact_path": bool(compact_path),
             "preserve_framing": bool(preserve_framing),
-            "duotone": bool(duotone),
-            "duotone_opacity": float(duotone_opacity),
         }
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
@@ -282,8 +269,6 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "semantic_detail_protection": bool(semantic_detail_protection),
                 "fair_curve": bool(fair_curve),
                 "parallel_workers": int(parallel_workers),
-                "duotone": bool(duotone),
-                "duotone_opacity": float(duotone_opacity),
                 "preserve_framing": bool(preserve_framing),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
