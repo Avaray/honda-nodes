@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+
+- **Macumba nodes use the `macumba-svg` package when installed**: Mono Pictogram to SVG and Flat to SVG now prefer the PyPI `macumba-svg` package (imported as `macumba`, Rust core via PyO3, new dependency `macumba-svg>=0.1.1,<0.2`), the same pattern as the `ime` metadata backend, so no engine binaries need to ship in the pack. When the package is not installed — or a node option has no equivalent in the package API (advanced Mono tunables such as corner/MDL/Intent DP settings, Color merge distance/outline threshold/cleanup, Color continuity/fair-curve/compact toggles) — conversion falls back to the embedded Python engine with identical output. Node ids, inputs and outputs are unchanged; the JSON report gains `backend`, `macumba_version`, `unsupported_options` and `backend_reason`. The embedded engine stays until the package is published and verified live.
 ### Added
 
 - **New node — Flat to SVG (Macumba Color v0.1.0)**: vectorizes flat colour batches (thick dark outline, pastel fills, transparent or white background) into normalized SVG files. The outline is separated into its own top layer, fill colours are quantized to a small palette (deterministic weighted k-means, default 14 colours), small regions merge into neighbours, fills tuck under the outline, and every region is traced with the Macumba Mono core (optimal path, line continuity, fair-curve, compact serializer). Toggleable palette/outline/cleanup/tuck/continuity/fair-curve/compact options, Reset to Macumba Color defaults button, Parallel Workers (default 1), SVG list + paths + JSON report with colour/region/command counts and render-back silhouette IoU / colour MAE. Validated on a 53-graphic flat test set (median 7.2 KB, 594 commands, IoU 0.9928, colour MAE 6.14).

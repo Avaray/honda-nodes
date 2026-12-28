@@ -15,12 +15,12 @@ import torch
 from comfy_api.latest import io
 from PIL import Image
 
+from .macumba_backend import convert_mono
 from .mono_vectorize_logic import (
     ALGORITHM_NAME,
     ALGORITHM_VERSION,
     MonoVectorizeConfig,
     collection_grammar_prior,
-    vectorize_mono_image,
 )
 
 
@@ -32,8 +32,7 @@ def _vectorize_frame(job):
     """
     mode, size, raw, config = job
     image = Image.frombytes(mode, size, raw)
-    result = vectorize_mono_image(image, config)
-    return result.svg, result.metrics
+    return convert_mono(image, config)
 
 
 def _safe_prefix(value: str) -> str:
@@ -427,12 +426,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 results = list(pool.map(_vectorize_frame, jobs))
         else:
             results = [
-                (lambda r: (r.svg, r.metrics))(
-                    vectorize_mono_image(image, frame_configs[index])
-                )
+                convert_mono(image, frame_configs[index])
                 for index, image in enumerate(pil_images)
             ]
-        for index, (svg, metrics) in enumerate(results):
+        for index, (svg, metrics, _backend) in enumerate(results):
             svgs.append(svg)
             entry = {"index": index, "metrics": metrics}
             if save_svg:
@@ -443,9 +440,14 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 entry["path"] = path
             files.append(entry)
 
+        backend = results[0][2] if results else {"backend": None, "macumba_version": None, "unsupported_options": [], "backend_reason": None}
         report = {
             "algorithm": ALGORITHM_NAME,
             "algorithm_version": ALGORITHM_VERSION,
+            "backend": backend["backend"],
+            "macumba_version": backend["macumba_version"],
+            "unsupported_options": backend["unsupported_options"],
+            "backend_reason": backend["backend_reason"],
             "family": "mono-pictogram",
             "config": {
                 "cleanup": int(cleanup),

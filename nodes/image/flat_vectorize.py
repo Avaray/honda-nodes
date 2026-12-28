@@ -18,8 +18,8 @@ from .color_vectorize_logic import (
     COLOR_ALGORITHM_NAME,
     COLOR_ALGORITHM_VERSION,
     ColorVectorizeConfig,
-    vectorize_color_image,
 )
+from .macumba_backend import convert_color
 from .mono_vectorize_logic import MonoVectorizeConfig
 
 
@@ -27,8 +27,7 @@ def _vectorize_frame(job):
     """Worker-process entry: (mode, size, raw bytes, config) -> result."""
     mode, size, raw, config = job
     image = Image.frombytes(mode, size, raw)
-    result = vectorize_color_image(image, config)
-    return result.svg, result.metrics
+    return convert_color(image, config)
 
 
 def _safe_prefix(value: str) -> str:
@@ -222,15 +221,12 @@ class HondaFlatToSVG(io.ComfyNode):
             ) as pool:
                 results = list(pool.map(_vectorize_frame, jobs))
         else:
-            results = [
-                (lambda r: (r.svg, r.metrics))(vectorize_color_image(item, config))
-                for item in pil_images
-            ]
+            results = [convert_color(item, config) for item in pil_images]
 
         svgs: list[str] = []
         paths: list[str] = []
         files: list[dict] = []
-        for index, (svg, metrics) in enumerate(results):
+        for index, (svg, metrics, _backend) in enumerate(results):
             svgs.append(svg)
             entry = {"index": index, "metrics": metrics}
             if save_svg:
@@ -241,9 +237,14 @@ class HondaFlatToSVG(io.ComfyNode):
                 entry["path"] = path
             files.append(entry)
 
+        backend = results[0][2] if results else {"backend": None, "macumba_version": None, "unsupported_options": [], "backend_reason": None}
         report = {
             "algorithm": COLOR_ALGORITHM_NAME,
             "algorithm_version": COLOR_ALGORITHM_VERSION,
+            "backend": backend["backend"],
+            "macumba_version": backend["macumba_version"],
+            "unsupported_options": backend["unsupported_options"],
+            "backend_reason": backend["backend_reason"],
             "family": "flat",
             "config": {
                 "max_colors": int(max_colors),
