@@ -14,39 +14,15 @@ const MACUMBA_DEFAULTS = {
     canvas_size: 512,
     padding_percent: 6.25,
     smooth: true,
-    corner_detection: true,
-    corner_angle: 115,
-    limit_curve_offset: true,
-    max_curve_offset: 2.0,
-    segment_length_smoothing: true,
-    bezier_fitting: true,
-    render_back_selection: true,
     optimal_path: true,
-    optimal_path_penalty: 1.1,
-    optimal_path_max_span: 400,
-    optimal_curve_deviation: 0.7,
     continuity: true,
-    continuity_tolerance: 1.6,
-    continuity_min_run: 10.0,
     compact_path: true,
-    compact_precision: 0.1,
-    mdl_merge: false,
-    mdl_merge_tolerance: 0.9,
-    mdl_merge_weight: 0.5,
-    curve_fairness: true,
-    fairness_iou_budget: 0.005,
-    intent_dp: false,
-    intent_dp_byte_weight: 1.5,
-    intent_dp_curvature_weight: 0.05,
-    intent_dp_coverage: false,
-    coverage_sdf: false,
     semantic_detail_protection: true,
-    collection_grammar: false,
-    small_size_polish: false,
     fair_curve: true,
-    fair_curve_tolerance: 1.6,
-    fair_curve_window: 12.0,
     parallel_workers: 1,
+    duotone: false,
+    duotone_opacity: 0.2,
+    preserve_framing: false,
 };
 
 function resetMacumbaDefaults(node) {
@@ -77,7 +53,7 @@ app.registerExtension({
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = "Reset to Macumba defaults";
-            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, Macumba v2.4.0 optimal path, line continuity and save enabled";
+            button.title = "Cleanup 12, epsilon 1.0, auto Otsu, canvas 512, padding 6.25%, optimal path, line continuity, duotone off and save enabled";
             button.style.cssText = [
                 "width:100%",
                 "padding:6px 10px",

@@ -14,20 +14,14 @@ import torch
 from comfy_api.latest import io
 from PIL import Image
 
-from .color_vectorize_logic import (
-    COLOR_ALGORITHM_NAME,
-    COLOR_ALGORITHM_VERSION,
-    ColorVectorizeConfig,
-)
 from .macumba_backend import convert_color
-from .mono_vectorize_logic import MonoVectorizeConfig
 
 
 def _vectorize_frame(job):
-    """Worker-process entry: (mode, size, raw bytes, config) -> result."""
-    mode, size, raw, config = job
+    """Worker-process entry: (mode, size, raw bytes, options) -> result."""
+    mode, size, raw, options = job
     image = Image.frombytes(mode, size, raw)
-    return convert_color(image, config)
+    return convert_color(image, options)
 
 
 def _safe_prefix(value: str) -> str:
@@ -60,8 +54,9 @@ class HondaFlatToSVG(io.ComfyNode):
                 "Vectorizes a flat color image batch (thick dark outline, "
                 "pastel fills, transparent or white background) into "
                 "normalized SVG files with the Macumba Color engine "
-                "v0.1.0: outline separation, palette quantization, region "
-                "tracing with the Macumba Mono core, outline on top."
+                "(macumba-svg package): outline separation, palette "
+                "quantization, region tracing with the Macumba Mono core, "
+                "outline on top."
             ),
             is_output_node=True,
             inputs=[
@@ -86,29 +81,14 @@ class HondaFlatToSVG(io.ComfyNode):
                     display_name="Max Colors",
                     tooltip="Palette size for fill quantization. Fewer colors make smaller, flatter SVG files.",
                 ),
-                io.Float.Input(
-                    "merge_color_distance", default=20.0, min=0.0, max=200.0, step=1.0,
-                    display_name="Merge Color Distance",
-                    tooltip="Palette entries closer than this RGB distance collapse into one color.",
-                ),
                 io.Boolean.Input(
                     "outline_detection", default=True, display_name="Outline Detection",
                     tooltip="Separate the thick dark outline into its own top layer.",
                 ),
                 io.Int.Input(
-                    "outline_threshold", default=80, min=0, max=255, step=1,
-                    display_name="Outline Threshold",
-                    tooltip="Pixels whose brightest channel is at most this value count as outline.",
-                ),
-                io.Int.Input(
-                    "min_region_area", default=40, min=0, max=10000, step=1,
+                    "min_region_area", default=100, min=0, max=10000, step=1,
                     display_name="Min Region Area",
                     tooltip="Fill regions smaller than this many source pixels merge into neighbouring colors.",
-                ),
-                io.Int.Input(
-                    "cleanup", default=12, min=0, max=10000, step=1,
-                    display_name="Cleanup Area",
-                    tooltip="Remove traced components and fill holes smaller than this many source pixels.",
                 ),
                 io.Int.Input(
                     "tuck_pixels", default=3, min=0, max=16, step=1,
@@ -125,22 +105,18 @@ class HondaFlatToSVG(io.ComfyNode):
                     display_name="Padding %",
                     tooltip="Padding on each side as a percentage of the canvas.",
                 ),
-                io.Boolean.Input(
-                    "continuity", default=True, display_name="Line Continuity",
-                    tooltip="Macumba Mono predictive line-continuity refit for region boundaries.",
-                ),
-                io.Boolean.Input(
-                    "fair_curve", default=True, display_name="Fair Curve",
-                    tooltip="Macumba Mono fair-curve anchors for long smooth edges, gated per loop.",
-                ),
-                io.Boolean.Input(
-                    "compact_path", default=True, display_name="Compact Path",
-                    tooltip="Shortest-form SVG path serialization with coordinate quantization.",
-                ),
                 io.Int.Input(
                     "parallel_workers", default=1, min=1, max=16, step=1,
                     display_name="Parallel Workers",
                     tooltip="Worker processes for batch conversion (spawn). 1 = sequential in-process, the safe default inside ComfyUI.",
+                ),
+                io.Boolean.Input(
+                    "semantic_detail_protection", default=True, display_name="Semantic Detail Protection",
+                    tooltip="Protect structured small regions (eyes, windows, thin lines) from merging away.",
+                ),
+                io.Boolean.Input(
+                    "preserve_framing", default=False, display_name="Preserve Framing",
+                    tooltip="Keep the source image framing instead of trimming to the silhouette and re-padding. Padding % still applies.",
                 ),
             ],
             outputs=[
@@ -158,37 +134,25 @@ class HondaFlatToSVG(io.ComfyNode):
         output_directory: str = "",
         save_svg: bool = True,
         max_colors: int = 14,
-        merge_color_distance: float = 20.0,
         outline_detection: bool = True,
-        outline_threshold: int = 80,
-        min_region_area: int = 40,
-        cleanup: int = 12,
+        min_region_area: int = 100,
         tuck_pixels: int = 3,
         canvas_size: int = 512,
         padding_percent: float = 6.25,
-        continuity: bool = True,
-        fair_curve: bool = True,
-        compact_path: bool = True,
         parallel_workers: int = 1,
+        semantic_detail_protection: bool = True,
+        preserve_framing: bool = False,
     ) -> io.NodeOutput:
-        config = ColorVectorizeConfig(
-            canvas_size=int(canvas_size),
-            padding_ratio=float(padding_percent) / 100.0,
-            max_colors=int(max_colors),
-            merge_color_distance=float(merge_color_distance),
-            outline_detection=bool(outline_detection),
-            outline_threshold=int(outline_threshold),
-            min_region_area=int(min_region_area),
-            cleanup_area=int(cleanup),
-            tuck_pixels=int(tuck_pixels),
-            mono=MonoVectorizeConfig(
-                canvas_size=int(canvas_size),
-                padding_ratio=float(padding_percent) / 100.0,
-                continuity=bool(continuity),
-                fair_curve=bool(fair_curve),
-                compact_path=bool(compact_path),
-            ),
-        )
+        options = {
+            "max_colors": int(max_colors),
+            "canvas": int(canvas_size),
+            "padding": float(padding_percent) / 100.0,
+            "outline_detection": bool(outline_detection),
+            "min_region_area": int(min_region_area),
+            "semantic_detail_protection": bool(semantic_detail_protection),
+            "tuck_pixels": int(tuck_pixels),
+            "preserve_framing": bool(preserve_framing),
+        }
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
         if save_svg:
@@ -212,7 +176,7 @@ class HondaFlatToSVG(io.ComfyNode):
         workers = max(1, int(parallel_workers))
         if workers > 1 and len(pil_images) > 1:
             jobs = [
-                (item.mode, item.size, item.tobytes(), config)
+                (item.mode, item.size, item.tobytes(), options)
                 for item in pil_images
             ]
             context = multiprocessing.get_context("spawn")
@@ -221,7 +185,7 @@ class HondaFlatToSVG(io.ComfyNode):
             ) as pool:
                 results = list(pool.map(_vectorize_frame, jobs))
         else:
-            results = [convert_color(item, config) for item in pil_images]
+            results = [convert_color(item, options) for item in pil_images]
 
         svgs: list[str] = []
         paths: list[str] = []
@@ -237,29 +201,24 @@ class HondaFlatToSVG(io.ComfyNode):
                 entry["path"] = path
             files.append(entry)
 
-        backend = results[0][2] if results else {"backend": None, "macumba_version": None, "unsupported_options": [], "backend_reason": None}
+        backend = results[0][2] if results else {"backend": None, "macumba_version": None}
+        metrics = results[0][1] if results else {}
         report = {
-            "algorithm": COLOR_ALGORITHM_NAME,
-            "algorithm_version": COLOR_ALGORITHM_VERSION,
+            "algorithm": metrics.get("algorithm", "Macumba Color"),
+            "algorithm_version": metrics.get("algorithm_version"),
             "backend": backend["backend"],
             "macumba_version": backend["macumba_version"],
-            "unsupported_options": backend["unsupported_options"],
-            "backend_reason": backend["backend_reason"],
             "family": "flat",
             "config": {
                 "max_colors": int(max_colors),
-                "merge_color_distance": float(merge_color_distance),
                 "outline_detection": bool(outline_detection),
-                "outline_threshold": int(outline_threshold),
                 "min_region_area": int(min_region_area),
-                "cleanup": int(cleanup),
                 "tuck_pixels": int(tuck_pixels),
                 "canvas_size": int(canvas_size),
                 "padding_percent": float(padding_percent),
-                "continuity": bool(continuity),
-                "fair_curve": bool(fair_curve),
-                "compact_path": bool(compact_path),
                 "parallel_workers": int(parallel_workers),
+                "semantic_detail_protection": bool(semantic_detail_protection),
+                "preserve_framing": bool(preserve_framing),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,

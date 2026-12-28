@@ -8,18 +8,14 @@ const MACUMBA_DEFAULTS = {
     output_directory: "",
     save_svg: true,
     max_colors: 14,
-    merge_color_distance: 20.0,
     outline_detection: true,
-    outline_threshold: 80,
-    min_region_area: 40,
-    cleanup: 12,
+    min_region_area: 100,
     tuck_pixels: 3,
     canvas_size: 512,
     padding_percent: 6.25,
-    continuity: true,
-    fair_curve: true,
-    compact_path: true,
     parallel_workers: 1,
+    semantic_detail_protection: true,
+    preserve_framing: false,
 };
 
 function resetMacumbaDefaults(node) {
@@ -50,7 +46,7 @@ app.registerExtension({
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = "Reset to Macumba Color defaults";
-            button.title = "Macumba Color v0.1.0: 14 colors, outline detection, cleanup 12, canvas 512, padding 6.25%, continuity, fair curve and save enabled";
+            button.title = "Macumba Color: 14 colors, outline detection, min region area 100, canvas 512, padding 6.25%, semantic detail protection and save enabled";
             button.style.cssText = [
                 "width:100%",
                 "padding:6px 10px",

@@ -100,7 +100,9 @@ Layout:
 - New features and bug fixes come with tests. A fixed bug gets a regression
   test that fails without the fix.
 - Test dependencies: `pytest`, `Pillow`, `numpy`, plus the runtime
-  dependencies (`jq`, `image-metadata-editor-py`, `rapidfuzz`).
+  dependencies (`jq`, `image-metadata-editor-py`, `rapidfuzz`,
+  `macumba-svg`). The Macumba node tests run against the real
+  `macumba-svg` package and skip where it is not installed.
 
 ## Commits
 
