@@ -35,7 +35,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest Pillow numpy jq image-metadata-editor-py rapidfuzz "ruff==0.17.8"
+          python -m pip install pytest Pillow numpy jq image-metadata-editor-py rapidfuzz "macumba-svg>=0.2.0,<0.3" "ruff==0.17.8"
 
       # ComfyUI provides torch in production; CI installs the CPU wheel
       # explicitly instead of the default CUDA-bundled PyPI wheel.
