@@ -23,6 +23,8 @@ Eight ready-to-run workflows live in [`examples/`](examples/README.md): inspect 
 
 ## 📦 Installation
 
+> **2.0.0 breaking change**: the SVG nodes (Mono Pictogram to SVG, Flat to SVG) now require the `macumba-svg>=0.2.0,<0.3` PyPI package — the embedded Python engine is gone, advanced tunables without a package equivalent were removed, and there is no duotone mode. Saved workflows that set removed inputs may need those nodes re-added. Registry and Manager installs pull the dependency automatically; manual installs run `pip install -r requirements.txt`.
+
 ### Method 1: ComfyUI Manager (Recommended)
 
 This package is officially available in the [ComfyUI Registry](https://registry.comfy.org/publishers/avaray/nodes/honda-nodes).
