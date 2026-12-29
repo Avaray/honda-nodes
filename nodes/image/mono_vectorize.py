@@ -157,6 +157,22 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                     "preserve_framing", default=False, display_name="Preserve Framing",
                     tooltip="Keep the source image framing instead of trimming to the silhouette and re-padding. Padding % still applies.",
                 ),
+                io.String.Input(
+                    "foreground", default="", display_name="Foreground Color",
+                    tooltip="Silhouette color, any CSS color (hex, rgb(), oklch(), currentColor). Empty keeps currentColor. Mutually exclusive with Foreground Class.",
+                ),
+                io.String.Input(
+                    "background", default="", display_name="Background Color",
+                    tooltip="Background color, any CSS color. Empty or transparent keeps transparency. Mutually exclusive with Background Class.",
+                ),
+                io.String.Input(
+                    "foreground_class", default="", display_name="Foreground Class",
+                    tooltip="CSS class for the silhouette instead of a color, e.g. Tailwind text-gray-950. Mutually exclusive with Foreground Color.",
+                ),
+                io.String.Input(
+                    "background_class", default="", display_name="Background Class",
+                    tooltip="CSS class for the background instead of a color, e.g. Tailwind fill-gray-50. Mutually exclusive with Background Color.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="SVG", is_output_list=True),
@@ -186,6 +202,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
         fair_curve: bool = True,
         parallel_workers: int = 1,
         preserve_framing: bool = False,
+        foreground: str = "",
+        background: str = "",
+        foreground_class: str = "",
+        background_class: str = "",
     ) -> io.NodeOutput:
         options = {
             "cleanup": int(cleanup),
@@ -200,6 +220,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
             "semantic_detail_protection": bool(semantic_detail_protection),
             "compact_path": bool(compact_path),
             "preserve_framing": bool(preserve_framing),
+            "foreground": (foreground or "").strip(),
+            "background": (background or "").strip(),
+            "foreground_class": (foreground_class or "").strip(),
+            "background_class": (background_class or "").strip(),
         }
         prefix = _safe_prefix(filename_prefix)
         directory = (output_directory or folder_paths.get_output_directory()).strip()
@@ -270,6 +294,10 @@ class HondaMonoPictogramToSVG(io.ComfyNode):
                 "fair_curve": bool(fair_curve),
                 "parallel_workers": int(parallel_workers),
                 "preserve_framing": bool(preserve_framing),
+                "foreground": (foreground or "").strip(),
+                "background": (background or "").strip(),
+                "foreground_class": (foreground_class or "").strip(),
+                "background_class": (background_class or "").strip(),
             },
             "summary": {"converted": len(svgs), "saved": len(paths)},
             "files": files,

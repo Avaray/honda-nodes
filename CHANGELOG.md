@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Foreground/background colors and classes on Mono Pictogram to SVG**: new `foreground`/`background` inputs take any CSS color (hex, `rgb()`, `oklch()`, `currentColor`, `transparent`; empty keeps `currentColor` on transparency) and `foreground_class`/`background_class` take a CSS class instead (e.g. Tailwind `text-gray-950`/`fill-gray-50`), color and class mutually exclusive per layer. They need a `macumba-svg` release with paint support; empty inputs keep working with older packages, and setting one on an older package fails with a clear upgrade message. Reset to Macumba defaults clears them.
+
 ## [2.0.0] - 2026-12-28
 ### Removed
 

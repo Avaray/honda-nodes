@@ -21,6 +21,10 @@ const MACUMBA_DEFAULTS = {
     fair_curve: true,
     parallel_workers: 1,
     preserve_framing: false,
+    foreground: "",
+    background: "",
+    foreground_class: "",
+    background_class: "",
 };
 
 function resetMacumbaDefaults(node) {

@@ -113,3 +113,59 @@ def test_node_reports_show_package_backend_and_version(tmp_path):
     assert report["backend"] == "macumba-svg"
     assert report["macumba_version"] == macumba.__version__
     assert report["algorithm"] == "Macumba Color"
+
+
+def test_paint_options_empty_dropped_and_old_package_errors(monkeypatch):
+    import types
+
+    calls = {}
+
+    def fake_convert_mono(rgba, width, height, **options):
+        calls.update(options)
+        return {"svg": "<svg/>", "report": {}}
+
+    fake = types.SimpleNamespace(
+        convert_mono=fake_convert_mono,
+        convert_color=lambda *a, **k: {"svg": "<svg/>", "report": {}},
+        __version__="0.2.2",
+    )
+    monkeypatch.setitem(sys.modules, "macumba", fake)
+    # Empty paint options never reach the (old) package.
+    backend.convert_mono(
+        mono_image(),
+        {"foreground": "", "background": "  ", "foreground_class": "",
+         "background_class": ""},
+    )
+    assert calls == {}
+    # Set paint options on a package without them: clear upgrade error.
+    with pytest.raises(RuntimeError, match="newer macumba-svg"):
+        backend.convert_mono(mono_image(), {"foreground": "#111827"})
+
+
+def test_paint_options_passed_to_new_package(monkeypatch):
+    import types
+
+    calls = {}
+
+    def fake_convert_mono(rgba, width, height, *, foreground=None,
+                          background=None, foreground_class=None,
+                          background_class=None):
+        calls.update(
+            foreground=foreground, background=background,
+            foreground_class=foreground_class,
+            background_class=background_class,
+        )
+        return {"svg": "<svg/>", "report": {}}
+
+    fake = types.SimpleNamespace(
+        convert_mono=fake_convert_mono,
+        convert_color=lambda *a, **k: {"svg": "<svg/>", "report": {}},
+        __version__="0.3.0",
+    )
+    monkeypatch.setitem(sys.modules, "macumba", fake)
+    backend.convert_mono(
+        mono_image(),
+        {"foreground": "oklch(0.21 0.03 265)", "background": "#f9fafb"},
+    )
+    assert calls["foreground"] == "oklch(0.21 0.03 265)"
+    assert calls["background"] == "#f9fafb"

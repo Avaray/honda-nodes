@@ -58,9 +58,13 @@ def test_schema_defaults_are_balanced_sweet_spot():
     assert inputs["preserve_framing"].kwargs["default"] is False
     assert not REMOVED_INPUTS & inputs.keys()
     # New package options are appended after the long-standing inputs.
-    assert [item.id for item in schema.inputs][-2:] == [
-        "parallel_workers", "preserve_framing",
+    assert [item.id for item in schema.inputs][-6:] == [
+        "parallel_workers", "preserve_framing", "foreground",
+        "background", "foreground_class", "background_class",
     ]
+    for paint in ("foreground", "background", "foreground_class", "background_class"):
+        assert inputs[paint].kwargs["default"] == ""
+
     assert schema.outputs[0].kwargs.get("is_output_list") is True
 
 
@@ -165,6 +169,8 @@ def test_frontend_reset_button_has_macumba_defaults():
     assert "fair_curve: true" in js
     assert "duotone" not in js.lower()
     assert "preserve_framing: false" in js
+    assert 'foreground: ""' in js
+    assert 'background_class: ""' in js
     assert 'threshold_mode: "auto (Otsu)"' in js
     assert "serialize: false" in js
     for removed in REMOVED_INPUTS:

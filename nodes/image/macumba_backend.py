@@ -13,7 +13,8 @@ Package API (macumba-svg 0.2.x, ``macumba.__version__``)::
                  padding=0.0625, threshold=None, smooth=True,
                  optimal_path=True, continuity=True, fair_curve=True,
                  semantic_detail_protection=True, compact_path=True,
-                 preserve_framing=False)
+                 preserve_framing=False, foreground=None, background=None,
+                 foreground_class=None, background_class=None)
                  -> {"svg": str, "report": dict}
     convert_color(rgba, width, height, *, max_colors=14, canvas=512,
                   padding=0.0625, outline_detection=True,
@@ -26,6 +27,8 @@ worker inputs), so every value the user sets reaches the package.
 """
 
 from __future__ import annotations
+
+import inspect
 
 from PIL import Image
 
@@ -70,8 +73,35 @@ def _convert(image: Image.Image, package_function: str, options: dict):
     return output["svg"], dict(output.get("report") or {}), backend_info
 
 
+_PAINT_OPTIONS = ("foreground", "background", "foreground_class", "background_class")
+
+
 def convert_mono(image: Image.Image, options: dict):
-    """Macumba Mono conversion; ``options`` are ``convert_mono`` kwargs."""
+    """Macumba Mono conversion; ``options`` are ``convert_mono`` kwargs.
+
+    Empty foreground/background color/class options are dropped, so the
+    node keeps working with macumba-svg releases that predate them
+    (<= 0.2.2). Setting one on such a release fails with a clear
+    upgrade message instead of a TypeError from the package.
+    """
+    options = {
+        key: value
+        for key, value in options.items()
+        if key not in _PAINT_OPTIONS or (value or "").strip()
+    }
+    paint = [key for key in _PAINT_OPTIONS if key in options]
+    if paint:
+        macumba = load_macumba()
+        params = inspect.signature(macumba.convert_mono).parameters
+        if not all(key in params for key in paint):
+            raise RuntimeError(
+                "Foreground/background colors and classes need a newer "
+                "macumba-svg package than the installed "
+                f"{getattr(macumba, '__version__', 'unknown')}; upgrade "
+                'with: pip install -U "macumba-svg>=0.2.0,<0.3" — using '
+                "the Python interpreter ComfyUI runs on — then restart "
+                "ComfyUI. Leaving those inputs empty keeps working."
+            )
     return _convert(image, "convert_mono", options)
 
 
