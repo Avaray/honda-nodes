@@ -2,16 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-30
+
 ### Added
 
-- **Foreground/background colors and classes on Mono Pictogram to SVG**: new `foreground`/`background` inputs take any CSS color (hex, `rgb()`, `oklch()`, `currentColor`, `transparent`; empty keeps `currentColor` on transparency) and `foreground_class`/`background_class` take a CSS class instead (e.g. Tailwind `text-gray-950`/`fill-gray-50`), color and class mutually exclusive per layer. They need a `macumba-svg` release with paint support; empty inputs keep working with older packages, and setting one on an older package fails with a clear upgrade message. Reset to Macumba defaults clears them.
+- **Foreground/background colors and classes on Mono Pictogram to SVG**: new `foreground`/`background` inputs take any CSS color (hex, `rgb()`, `oklch()`, `currentColor`, `transparent`; empty keeps `currentColor` on transparency) and `foreground_class`/`background_class` take a CSS class instead (e.g. Tailwind `text-gray-950`/`fill-gray-50`), color and class mutually exclusive per layer. They use the paint support in `macumba-svg` 0.3.0; empty inputs keep working with older packages, and setting one on an older package fails with a clear upgrade message. Reset to Macumba defaults clears them.
+
+### Changed
+
+- **`macumba-svg` dependency raised to `>=0.3.0,<0.4`** (pyproject, requirements.txt, install hints): Macumba Mono v3.0.0 with smooth Potrace-direction curves and foreground/background paint support.
 
 ## [2.0.0] - 2026-12-28
+
 ### Removed
 
 - **Duotone inputs removed from Mono Pictogram to SVG**: the `duotone` and `duotone_opacity` inputs (and the matching JSON report config keys) are gone, ahead of duotone being dropped from Macumba itself in its next release, so the node does not offer an option the engine will not have. Saved workflows that set those inputs may fail to load those widgets and can need the node re-added. The `macumba-svg>=0.2.0,<0.3` dependency is unchanged.
@@ -52,29 +58,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tests & CI**: pytest suite (stubbed ComfyUI, no running server needed) plus a GitHub Actions workflow running it on push/PR.
 
 ### Fixed
+
 - **Text Split list output**: the output is now declared `is_output_list=True`, so the Array / List format feeds downstream nodes one item per execution instead of handing them the whole Python list (which broke e.g. CLIP Text Encode with `'list' object has no attribute 'startswith'`). Single-string formats are wrapped in a one-item list and behave as before.
 
 ### Changed
+
 - **Metadata backend — Python module instead of CLI binary**: Extract/Write Metadata, Load Image, and Save Image now use the `ime` Python module (`image-metadata-editor-py` on PyPI, imported as `ime`) instead of shelling out to the `ime` executable. The pip dependency changed accordingly (`image-metadata-editor` → `image-metadata-editor-py>=2.3.2`); no binary discovery is needed anymore.
 
 ## [1.2.0] - 2026-10-07
+
 ### Added
+
 - **Download Files — CivitAI & HuggingFace API Token Inputs**: Added a collapsible "API Tokens" section at the bottom of the Download Files node. It contains plain-text fields for a CivitAI token and a HuggingFace token. Tokens are stored in the workflow JSON via hidden socketless widgets and are never passed as connected inputs (which would conflict with the node's manual-only execution model).
 - **Download Files — Authenticated Downloads**: The node now automatically appends the CivitAI token as a `?token=` query parameter so it survives cross-domain redirects to Cloudflare R2 / AWS S3 storage. HuggingFace downloads are authenticated via the `Authorization: Bearer` header.
 - **Download Files — Real Filename Resolution**: The URL input now resolves and displays the real filename from the `Content-Disposition` response header (supports RFC 5987 `filename*=` and plain `filename=` formats), falling back to the final redirect URL path. This means API-style download URLs correctly show the model filename instead of the numeric ID.
 
 ### Changed
+
 - **Download Files — Token Input UX**: The "API Tokens" `<summary>` label turns bold green in real time whenever at least one token field contains a value, providing instant at-a-glance feedback even while the section is collapsed.
 - **Download Files — URL Validation**: `check_url` now attempts a `HEAD` request first and falls back to a plain `GET` if the server returns `403` or `405`. This fixes free Civitai models (which return `403` to `HEAD`) incorrectly showing as invalid.
 
 ### Fixed
+
 - **Download Files — Free Models Broken by Token**: Appending an `Authorization: Bearer` header alongside `?token=` caused AWS S3 / Cloudflare R2 to return `400 Bad Request`, breaking downloads for all free Civitai models when a token was configured. The `Authorization` header is no longer sent for Civitai URLs; only the `?token=` query parameter is used.
 - **Download Files — False Positive Auth Detection**: The login-redirect check previously flagged any URL containing the string `"auth"`, incorrectly blocking downloads redirected to S3 pre-signed URLs with `Authorization=...` in the query string. The check now inspects only the host (`auth.civitai.com`) and path (`/login`, `/authorize`).
 - **Download Files — Token Scope Error**: `getTokens()` was defined outside the closure visible to `updateUI` event handlers, causing a silent `ReferenceError` on every download or check attempt. Moved to the correct inner scope.
 - **Download Files — Missing Mode Variable**: A `NameError` on the `mode` variable (`"ab"` vs `"wb"`) caused every download attempt to fail immediately with a red progress bar. The variable was accidentally dropped during an earlier refactor and has been restored.
 
 ## [1.1.0] - 2026-10-06
+
 ### Added
+
 - **Array Node Group**: Added 9 new nodes for working with collections (represented as newline-separated strings): `Array From Text`, `Array To Text`, `Array Get Item`, `Array Slice`, `Array Length`, `Array Filter`, `Array Includes`, `Array Is Empty`, and `Array For Each`.
 - **Image Size Node**: Added a node to extract width and height from an image tensor.
 - **File Hash Node**: Added a fast, memory-efficient node to calculate MD5 or SHA-256 hashes of files using native Python `hashlib`.
@@ -84,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Download Files — Duplicate Detection**: Adding two entries that would result in the same file path is now detected instantly. Duplicated rows are highlighted with an orange border and their download buttons are disabled.
 
 ### Changed
+
 - **Download Files UX**:
   - Reorganized the button layout to use a flexible bottom bar.
   - "Add File" and "Download All Files" buttons sit side-by-side and wrap only when space is insufficient.
@@ -96,6 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Documentation & Registry**: Updated README with screenshot and improved installation instructions. Updated `pyproject.toml` to meet ComfyUI Registry standards.
 
 ### Fixed
+
 - **Download Files Cancellation**: Overhauled event handling (using `mousedown` event delegation) to resolve DOM race conditions that prevented canceling individual active downloads.
 - **Download Files — Duplicate Styling**: Duplicate warning now correctly overrides the "done" (green) status styling so already-downloaded duplicates are still flagged.
 - **Download Files — Status After Delete**: Deleting a duplicate entry now triggers a file-existence check so the remaining entry correctly reflects its on-disk state.
@@ -104,5 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Registry CI**: Fixed the GitHub Actions version-check step to use the correct `api.comfy.org` JSON endpoint instead of scraping the HTML registry page.
 
 ## [1.0.0] - 2026-10-06
+
 ### Added
+
 - Initial release featuring metadata nodes, text logic, file system operations, and download capabilities.

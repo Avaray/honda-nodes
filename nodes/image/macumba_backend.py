@@ -7,7 +7,7 @@ so the ComfyUI registry/security scanners have nothing to flag. The
 embedded Python engine that used to live next to this module was removed
 once the package was published and verified live; there is no fallback.
 
-Package API (macumba-svg 0.2.x, ``macumba.__version__``)::
+Package API (macumba-svg 0.3.x, ``macumba.__version__``)::
 
     convert_mono(rgba, width, height, *, cleanup=12, epsilon=1.0, canvas=512,
                  padding=0.0625, threshold=None, smooth=True,
@@ -37,7 +37,7 @@ BACKEND_PACKAGE = "macumba-svg"
 _INSTALL_HINT = (
     "The macumba-svg package is required for the Macumba SVG nodes but is "
     "not installed (or is incomplete) in this Python environment. Install "
-    "it with: pip install \"macumba-svg>=0.2.0,<0.3\" — using the Python "
+    "it with: pip install \"macumba-svg>=0.3.0,<0.4\" — using the Python "
     "interpreter ComfyUI runs on — then restart ComfyUI."
 )
 
@@ -98,7 +98,7 @@ def convert_mono(image: Image.Image, options: dict):
                 "Foreground/background colors and classes need a newer "
                 "macumba-svg package than the installed "
                 f"{getattr(macumba, '__version__', 'unknown')}; upgrade "
-                'with: pip install -U "macumba-svg>=0.2.0,<0.3" — using '
+                'with: pip install -U "macumba-svg>=0.3.0,<0.4" — using '
                 "the Python interpreter ComfyUI runs on — then restart "
                 "ComfyUI. Leaving those inputs empty keeps working."
             )
