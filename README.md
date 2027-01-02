@@ -14,7 +14,7 @@ At its core, this project is built around the integrated [IME](https://github.co
 - **Text**: Advanced text manipulation for formatting prompts and tags (Concatenate, Replace, Split, Switch, Case Switch, Regex/Fuzzy Match, Preview, Wildcards dynamic prompts with {a|b|c} choices and **name** list files).
 - **Array**: Sorting and filtering newline-separated collections (Sort, Slice, Filter, For Each, Includes...).
 - **File System**: Native file and directory operations for managing batches (List Files, Move, Rename, Delete, Read, Path Normalization, Watch Folder, batch metadata apply, rename by metadata template).
-- **Tools**: Bulk file downloading (with optional SHA-256 verification), HTTP requests directly from the node graph, a Batch ID node that stamps every file from one run with a shared identifier, and Model Keywords Finder, which looks a local LoRA's SHA-256 up on CivitAI for its trained keywords, metadata and example-image prompts (a recreation of the author's Forge/WebUI lora-keywords-finder extension).
+- **Tools**: Bulk file downloading (with optional SHA-256 verification), HTTP requests directly from the node graph, a Batch ID node that stamps every file from one run with a shared identifier, Model Keywords Finder, which looks a local LoRA's SHA-256 up on CivitAI for its trained keywords, metadata and example-image prompts (a recreation of the author's Forge/WebUI lora-keywords-finder extension), and LoRA Loader + Keywords, an alternative LoRA loader that outputs the trained trigger keywords as normalized text alongside MODEL and CLIP, fetched from CivitAI and cached on disk.
 - **Logic**: Control flow and automation logic nodes (TODO: coming soon!).
 
 ## 🧪 Examples

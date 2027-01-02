@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **New node — LoRA Loader + Keywords**: alternative to the official LoRA loader with MODEL / CLIP / Keywords outputs. The LoRA's trained trigger keywords are fetched from CivitAI by the file's SHA-256 through the Model Keywords Finder backend (shared on-disk cache, so repeat runs are instant and offline) and normalized to a single line: newlines and special characters become spaces, space runs collapse, underscore and hyphen are preserved because they are part of trigger words. CLIP input is optional, covering model-only loading in the same node; a Fetch Keywords toggle disables hashing and network entirely, and a failed lookup outputs an empty string instead of failing the workflow.
+
 ## [2.1.0] - 2026-12-30
 
 ### Added

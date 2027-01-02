@@ -78,6 +78,7 @@ from .nodes.text.wildcards import HondaWildcards
 from .nodes.tools.batch_id import HondaBatchID
 from .nodes.tools.download_files import HondaDownloadFiles
 from .nodes.tools.http_request import HondaHttpRequest
+from .nodes.tools.lora_loader_keywords import HondaLoraLoaderKeywords
 from .nodes.tools.model_keywords_finder import HondaModelKeywordsFinder
 from .nodes.tools.print_to_console import HondaPrintToConsole
 
@@ -139,6 +140,7 @@ class HondaNodesExtension(ComfyExtension):
             HondaPrintToConsole,
             HondaHttpRequest,
             HondaModelKeywordsFinder,
+            HondaLoraLoaderKeywords,
             HondaArrayFromText,
             HondaArrayToText,
             HondaArrayGetItem,
